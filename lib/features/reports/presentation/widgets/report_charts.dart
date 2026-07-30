@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/domain/entities/transaction.dart';
+import '../../../../core/utils/price_calculator.dart';
 import '../../domain/report_data.dart';
 
 final class DailyBarChart extends StatelessWidget {
@@ -20,6 +21,23 @@ final class DailyBarChart extends StatelessWidget {
 
     final maxY = [data.dailySales, data.dailyCollections, data.dailyDues]
         .reduce((a, b) => a > b ? a : b);
+
+    if (maxY == 0) {
+      return Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: Text(
+              'No transactions today',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -46,7 +64,7 @@ final class DailyBarChart extends StatelessWidget {
                     touchTooltipData: BarTouchTooltipData(
                       getTooltipItem: (group, groupIndex, rod, rodIndex) {
                         return BarTooltipItem(
-                          '${bars[groupIndex].label}\n\$${rod.toY.toStringAsFixed(2)}',
+                          '${bars[groupIndex].label}\n${PriceCalculator.formatBdt(rod.toY)}',
                           TextStyle(
                             color: theme.colorScheme.onInverseSurface,
                             fontWeight: FontWeight.w600,
@@ -90,7 +108,7 @@ final class DailyBarChart extends StatelessWidget {
                           return Padding(
                             padding: const EdgeInsets.only(right: 4),
                             child: Text(
-                              '\$${value.toInt()}',
+                              '৳${value.toInt()}',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
@@ -163,6 +181,23 @@ final class MonthlyTrendChart extends StatelessWidget {
       return t > m ? t : m;
     });
 
+    if (visibleData.isEmpty) {
+      return Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: Text(
+              'No data this month',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -199,7 +234,7 @@ final class MonthlyTrendChart extends StatelessWidget {
                         return touchedSpots.map((spot) {
                           final day = visibleData[spot.x.toInt() - 1];
                           return LineTooltipItem(
-                            '${day.date.day}\n\$${spot.y.toStringAsFixed(2)}',
+                            '${day.date.day}\n${PriceCalculator.formatBdt(spot.y)}',
                             TextStyle(
                               color: theme.colorScheme.onInverseSurface,
                               fontWeight: FontWeight.w600,
@@ -247,7 +282,7 @@ final class MonthlyTrendChart extends StatelessWidget {
                           return Padding(
                             padding: const EdgeInsets.only(right: 4),
                             child: Text(
-                              '\$${value.toInt()}',
+                              '৳${value.toInt()}',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
@@ -368,14 +403,14 @@ final class TypePieChart extends StatelessWidget {
     TransactionType.sale: Colors.blue,
     TransactionType.due: Colors.orange,
     TransactionType.payment: Colors.green,
-    TransactionType.generate: Colors.purple,
+    TransactionType.expense: Colors.red,
   };
 
   static const _labels = {
     TransactionType.sale: 'Sales',
     TransactionType.due: 'Due',
     TransactionType.payment: 'Collections',
-    TransactionType.generate: 'Generated',
+    TransactionType.expense: 'Expenses',
   };
 
   @override
@@ -450,7 +485,7 @@ final class TypePieChart extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: _LegendDot(
                           color: _colors[e.key] ?? Colors.grey,
-                          label: '${_labels[e.key] ?? e.key.name}  \$${e.value.toStringAsFixed(0)}',
+                          label: '${_labels[e.key] ?? e.key.name}  ${PriceCalculator.formatBdt(e.value)}',
                         ),
                       );
                     }).toList(),

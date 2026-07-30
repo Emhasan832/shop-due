@@ -5,24 +5,24 @@ import '../../../../core/utils/date_formatter.dart';
 import '../../../../shared/widgets/status_badge.dart';
 
 Color transactionTypeColor(TransactionType type) => switch (type) {
-  TransactionType.sale => Colors.blue,
-  TransactionType.due => Colors.orange,
-  TransactionType.payment => Colors.green,
-  TransactionType.generate => Colors.purple,
+  TransactionType.sale => const Color(0xFF2563EB),
+  TransactionType.due => const Color(0xFFF59E0B),
+  TransactionType.payment => const Color(0xFF16A34A),
+  TransactionType.expense => const Color(0xFFDC2626),
 };
 
 IconData transactionTypeIcon(TransactionType type) => switch (type) {
   TransactionType.sale => Icons.shopping_cart_rounded,
   TransactionType.due => Icons.account_balance_rounded,
   TransactionType.payment => Icons.payments_rounded,
-  TransactionType.generate => Icons.auto_awesome_rounded,
+  TransactionType.expense => Icons.money_off_rounded,
 };
 
 String transactionTypeLabel(TransactionType type) => switch (type) {
   TransactionType.sale => 'Sale',
   TransactionType.due => 'Due',
   TransactionType.payment => 'Payment',
-  TransactionType.generate => 'Generated',
+  TransactionType.expense => 'Expense',
 };
 
 final class TransactionCard extends StatelessWidget {
@@ -41,20 +41,24 @@ final class TransactionCard extends StatelessWidget {
     final typeColor = transactionTypeColor(transaction.type);
 
     return Card(
-      clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+      ),
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: typeColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Icon(
                   transactionTypeIcon(transaction.type),
@@ -75,17 +79,35 @@ final class TransactionCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Row(
                       children: [
-                        Text(
-                          transactionTypeLabel(transaction.type),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: typeColor,
-                            fontWeight: FontWeight.w600,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: typeColor.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            transactionTypeLabel(transaction.type),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: typeColor,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 9,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
                         Text(
                           DateFormatter.relative(transaction.createdAt),
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -102,12 +124,12 @@ final class TransactionCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '\$${transaction.amount.toStringAsFixed(2)}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                    '৳${transaction.amount.toStringAsFixed(0)}',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   StatusBadge(status: transaction.status),
                 ],
               ),
@@ -118,5 +140,3 @@ final class TransactionCard extends StatelessWidget {
     );
   }
 }
-
-

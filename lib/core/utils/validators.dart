@@ -126,4 +126,17 @@ abstract final class Validators {
     }
     return null;
   }
+
+  static String? description(String? value, {String field = 'Description'}) {
+    if (value == null || value.trim().isEmpty) {
+      return '$field is required';
+    }
+    if (value.trim().length < 3) {
+      return '$field must be at least 3 characters';
+    }
+    if (value.trim().length > 200) {
+      return '$field must not exceed 200 characters';
+    }
+    return null;
+  }
 }

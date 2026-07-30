@@ -19,7 +19,7 @@ Future<void> showErrorDialog(
         if (onRetry != null)
           FilledButton(
             onPressed: () {
-              Navigator.of(context).pop();
+              Navigator.of(ctx).pop();
               onRetry();
             },
             child: const Text('Retry'),

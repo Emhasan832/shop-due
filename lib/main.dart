@@ -20,13 +20,49 @@ void main() async {
     AppLogger.error('Firebase initialization failed', e, st);
   }
 
-  try {
-    await HiveLocalSource.instance.init();
-  } catch (e, st) {
-    AppLogger.error('Hive initialization failed', e, st);
-  }
+  final hiveResult = await HiveService.instance.init();
+  hiveResult.fold(
+    (_) => AppLogger.info('Hive initialized successfully'),
+    (failure) => AppLogger.error('Hive initialization failed: ${failure.message}'),
+  );
 
   runApp(const ProviderScope(child: ShopDueApp()));
+}
+
+final class _ErrorWidget extends StatelessWidget {
+  final FlutterErrorDetails details;
+
+  const _ErrorWidget(this.details);
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline_rounded, size: 64, color: Colors.red),
+                const SizedBox(height: 16),
+                Text(
+                  'Something went wrong',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Please restart the app',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class ShopDueApp extends ConsumerWidget {
@@ -48,6 +84,13 @@ class ShopDueApp extends ConsumerWidget {
               ? ThemeMode.dark
               : ThemeMode.system,
       routerConfig: router,
+      builder: (context, child) {
+        ErrorWidget.builder = (details) {
+          AppLogger.error('Flutter error', details.exception, details.stack);
+          return _ErrorWidget(details);
+        };
+        return child!;
+      },
     );
   }
 }

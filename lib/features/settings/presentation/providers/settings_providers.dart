@@ -2,27 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/domain/entities/settings.dart';
 import '../../../../core/errors/result.dart';
-import '../../../../core/services/connectivity_service.dart';
-import '../../../../core/services/sync_service.dart';
 import '../../../../data/di/hive_providers.dart';
-
-final connectivityServiceProvider = Provider<ConnectivityService>((ref) {
-  final service = ConnectivityService();
-  ref.onDispose(() => service.dispose());
-  return service;
-});
-
-final syncServiceProvider = Provider<SyncService>((ref) {
-  final connectivity = ref.watch(connectivityServiceProvider);
-  final service = SyncService(connectivity: connectivity);
-  ref.onDispose(() => service.dispose());
-  return service;
-});
-
-final isOnlineProvider = StreamProvider<bool>((ref) {
-  final service = ref.watch(connectivityServiceProvider);
-  return service.onStatusChanged;
-});
 
 final settingsProvider = FutureProvider<Settings>((ref) async {
   final repo = ref.watch(settingsRepositoryProvider);
@@ -42,18 +22,22 @@ final class SettingsNotifier extends Notifier<Settings> {
     }
   }
 
-  Future<void> save() async {
+  Future<String?> save() async {
     final repo = ref.read(settingsRepositoryProvider);
-    await repo.saveSettings(state);
-    final sync = ref.read(syncServiceProvider);
-    await sync.enqueueSettings(state);
+    final result = await repo.saveSettings(state);
+    if (result is Error) return result.failure.message;
     ref.invalidate(settingsProvider);
+    return null;
   }
 
   void updateShopName(String value) => state = state.copyWith(shopName: value);
   void updateOwnerName(String value) => state = state.copyWith(ownerName: value);
+  void updatePhone(String value) => state = state.copyWith(phone: value);
+  void updateEmail(String value) => state = state.copyWith(email: value);
+  void updateBusinessAddress(String value) => state = state.copyWith(businessAddress: value);
   void updateCurrency(String value) => state = state.copyWith(currency: value);
   void updateThemeMode(ThemeModePreference value) => state = state.copyWith(themeMode: value);
+  void updateLanguage(String value) => state = state.copyWith(language: value);
 }
 
 final settingsFormProvider =

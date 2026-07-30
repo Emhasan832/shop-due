@@ -40,6 +40,10 @@ final reportDataProvider = FutureProvider<ReportData>((ref) async {
       .where((t) => t.type == TransactionType.due && t.status != TransactionStatus.completed)
       .fold<double>(0, (s, t) => s + t.amount);
 
+  final dailyExpenses = todayTx
+      .where((t) => t.type == TransactionType.expense)
+      .fold<double>(0, (s, t) => s + t.amount);
+
   final monthlySales = monthTx
       .where((t) => t.type == TransactionType.sale && t.status == TransactionStatus.completed)
       .fold<double>(0, (s, t) => s + t.amount);
@@ -52,11 +56,17 @@ final reportDataProvider = FutureProvider<ReportData>((ref) async {
       .where((t) => t.type == TransactionType.due && t.status != TransactionStatus.completed)
       .fold<double>(0, (s, t) => s + t.amount);
 
+  final monthlyExpenses = monthTx
+      .where((t) => t.type == TransactionType.expense)
+      .fold<double>(0, (s, t) => s + t.amount);
+
   final remainingDue = dues
       .where((d) => d.status != DueStatus.paid && d.status != DueStatus.cancelled)
       .fold<double>(0, (s, d) => s + d.remainingAmount);
 
-  final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+  final nextMonth = now.month == 12 ? 1 : now.month + 1;
+  final nextYear = now.month == 12 ? now.year + 1 : now.year;
+  final daysInMonth = DateTime(nextYear, nextMonth, 0).day;
   final dailyChartData = List.generate(daysInMonth, (i) {
     final day = DateTime(now.year, now.month, i + 1);
     final nextDay = DateTime(now.year, now.month, i + 2);
@@ -75,6 +85,9 @@ final reportDataProvider = FutureProvider<ReportData>((ref) async {
       dues: dayTx
           .where((t) => t.type == TransactionType.due && t.status != TransactionStatus.completed)
           .fold<double>(0, (s, t) => s + t.amount),
+      expenses: dayTx
+          .where((t) => t.type == TransactionType.expense)
+          .fold<double>(0, (s, t) => s + t.amount),
     );
   });
 
@@ -90,9 +103,11 @@ final reportDataProvider = FutureProvider<ReportData>((ref) async {
     dailySales: dailySales,
     dailyCollections: dailyCollections,
     dailyDues: dailyDues,
+    dailyExpenses: dailyExpenses,
     monthlySales: monthlySales,
     monthlyCollections: monthlyCollections,
     monthlyDues: monthlyDues,
+    monthlyExpenses: monthlyExpenses,
     remainingDue: remainingDue,
     dailyChartData: dailyChartData,
     typeDistribution: typeDistribution,

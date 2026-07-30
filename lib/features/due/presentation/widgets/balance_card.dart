@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/price_calculator.dart';
 import '../providers/due_providers.dart';
 
 final class BalanceCard extends StatelessWidget {
@@ -30,7 +31,7 @@ final class BalanceCard extends StatelessWidget {
                   child: _Stat(
                     theme: theme,
                     label: 'Total Due',
-                    value: '\$${balance.totalDue.toStringAsFixed(2)}',
+                    value: PriceCalculator.formatBdt(balance.totalDue),
                     color: AppColors.primary,
                   ),
                 ),
@@ -38,7 +39,7 @@ final class BalanceCard extends StatelessWidget {
                   child: _Stat(
                     theme: theme,
                     label: 'Total Paid',
-                    value: '\$${balance.totalPaid.toStringAsFixed(2)}',
+                    value: PriceCalculator.formatBdt(balance.totalPaid),
                     color: Colors.green,
                   ),
                 ),
@@ -57,7 +58,7 @@ final class BalanceCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '\$${balance.remaining.toStringAsFixed(2)}',
+                  PriceCalculator.formatBdt(balance.remaining),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: balance.remaining > 0

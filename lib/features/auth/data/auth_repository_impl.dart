@@ -1,139 +1,175 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart' as fb;
+import 'dart:convert';
 
-import '../../../core/core.dart';
-import '../../../data/datasources/remote/auth_remote_source.dart';
-import '../../../data/datasources/remote/firestore_remote_source.dart';
+import '../../../core/errors/failures.dart';
+import '../../../core/errors/result.dart';
+import '../../../data/datasources/local/hive_boxes.dart';
+import '../../../data/datasources/local/hive_service.dart';
 import '../domain/auth_repository.dart';
 import '../domain/user.dart';
 
 final class AuthRepositoryImpl implements AuthRepository {
-  AuthRepositoryImpl({
-    required AuthRemoteSource remoteSource,
-    required FirestoreRemoteSource firestoreRemoteSource,
-  })  : _remoteSource = remoteSource,
-        _firestore = firestoreRemoteSource;
+  static final _sessionKey = 'loggedInUser';
+  static final _accountsKey = 'accounts';
 
-  static const _usersCollection = 'users';
+  final HiveService _service;
 
-  final AuthRemoteSource _remoteSource;
-  final FirestoreRemoteSource _firestore;
+  AuthRepositoryImpl({HiveService? service})
+      : _service = service ?? HiveService.instance;
 
   @override
-  Stream<AuthUser?> get authStateChanges =>
-      _remoteSource.authStateChanges.map(_mapFirebaseUser);
+  AuthUser? currentUser;
 
-  @override
-  AuthUser? get currentUser => _mapFirebaseUser(_remoteSource.currentUser);
-
-  AuthUser? _mapFirebaseUser(fb.User? firebaseUser) {
-    if (firebaseUser == null) return null;
-    return AuthUser(
-      id: firebaseUser.uid,
-      phone: firebaseUser.phoneNumber ?? '',
-      name: firebaseUser.displayName,
-      email: firebaseUser.email,
-      photoUrl: firebaseUser.photoURL,
-      createdAt: firebaseUser.metadata.creationTime ?? DateTime.now(),
-      updatedAt: firebaseUser.metadata.lastSignInTime ?? DateTime.now(),
-    );
+  Future<String?> _loadSession() async {
+    final result = await _service.get<String>(HiveBoxes.auth, _sessionKey);
+    return result.dataOrNull;
   }
 
-  @override
-  Future<Result<String>> sendOtp(String phoneNumber) async {
-    return _remoteSource.sendOtp(phoneNumber);
+  Future<void> _saveSession(String username) async {
+    await _service.put(HiveBoxes.auth, _sessionKey, username);
   }
 
-  @override
-  Future<Result<AuthUser>> verifyOtp({
-    required String verificationId,
-    required String smsCode,
-  }) async {
-    final result = await _remoteSource.verifyOtp(
-      verificationId: verificationId,
-      smsCode: smsCode,
-    );
-    return result.fold(
-      (credential) async {
-        final firebaseUser = credential.user;
-        if (firebaseUser == null) {
-          return Error(const AuthFailure(message: 'Sign in failed'));
-        }
-        final user = _mapFirebaseUser(firebaseUser);
-        if (user == null) {
-          return Error(const AuthFailure(message: 'Failed to parse user'));
-        }
-        await _saveUserProfile(user);
-        return Success(user);
-      },
-      (failure) => Error(failure),
-    );
+  Future<void> _clearSession() async {
+    await _service.delete<String>(HiveBoxes.auth, _sessionKey);
   }
 
-  Future<void> _saveUserProfile(AuthUser user) async {
-    try {
-      await _firestore.set(
-        collection: _usersCollection,
-        id: user.id,
-        data: {
-          'id': user.id,
-          'phone': user.phone,
-          'name': user.name ?? '',
-          'email': user.email ?? '',
-          'photoUrl': user.photoUrl ?? '',
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
+  Future<Map<String, String>> _getAccounts() async {
+    final result = await _service.get<String>(HiveBoxes.auth, _accountsKey);
+    if (result.dataOrNull case final data?) {
+      return Map<String, String>.from(jsonDecode(data) as Map);
+    }
+    return {};
+  }
+
+  Future<void> _saveAccounts(Map<String, String> accounts) async {
+    await _service.put(HiveBoxes.auth, _accountsKey, jsonEncode(accounts));
+  }
+
+  Future<AuthUser> _loadUser(String username) async {
+    final result = await _service.get<String>(HiveBoxes.auth, 'user_$username');
+    if (result.dataOrNull case final data?) {
+      final map = Map<String, dynamic>.from(jsonDecode(data) as Map);
+      return AuthUser(
+        id: map['id'] as String,
+        username: map['username'] as String,
+        name: map['name'] as String?,
+        email: map['email'] as String?,
+        phone: map['phone'] as String?,
+        createdAt: DateTime.parse(map['createdAt'] as String),
       );
-    } catch (e, st) {
-      AppLogger.error('Failed to save user profile', e, st);
+    }
+    return AuthUser(
+      id: username,
+      username: username,
+      name: username,
+      createdAt: DateTime.now(),
+    );
+  }
+
+  Future<void> _saveUser(AuthUser user) async {
+    final data = jsonEncode({
+      'id': user.id,
+      'username': user.username,
+      'name': user.name,
+      'email': user.email,
+      'phone': user.phone,
+      'createdAt': user.createdAt.toIso8601String(),
+    });
+    await _service.put(HiveBoxes.auth, 'user_${user.username}', data);
+  }
+
+  Future<AuthUser?> restoreSession() async {
+    final username = await _loadSession();
+    if (username == null) return null;
+    final user = await _loadUser(username);
+    currentUser = user;
+    return user;
+  }
+
+  @override
+  Future<Result<AuthUser>> login(String username, String password) async {
+    try {
+      final accounts = await _getAccounts();
+      if (accounts[username] == null) {
+        return const Error(AuthFailure(message: 'Account not found'));
+      }
+      if (accounts[username] != password) {
+        return const Error(AuthFailure(message: 'Invalid password'));
+      }
+      final user = await _loadUser(username);
+      currentUser = user;
+      await _saveSession(username);
+      return Success(user);
+    } catch (e) {
+      return Error(AuthFailure(message: 'Login failed: $e'));
+    }
+  }
+
+  @override
+  Future<Result<AuthUser>> createAccount({
+    required String username,
+    required String password,
+    String? name,
+    String? email,
+    String? phone,
+  }) async {
+    try {
+      final accounts = await _getAccounts();
+      if (accounts.containsKey(username)) {
+        return const Error(AuthFailure(message: 'Username already exists'));
+      }
+      if (username.length < 3) {
+        return const Error(AuthFailure(message: 'Username must be at least 3 characters'));
+      }
+      if (password.length < 4) {
+        return const Error(AuthFailure(message: 'Password must be at least 4 characters'));
+      }
+
+      accounts[username] = password;
+      await _saveAccounts(accounts);
+
+      final user = AuthUser(
+        id: username,
+        username: username,
+        name: name ?? username,
+        email: email,
+        phone: phone,
+        createdAt: DateTime.now(),
+      );
+      await _saveUser(user);
+      currentUser = user;
+      await _saveSession(username);
+      return Success(user);
+    } catch (e) {
+      return Error(AuthFailure(message: 'Account creation failed: $e'));
     }
   }
 
   @override
   Future<Result<void>> signOut() async {
-    return _remoteSource.signOut();
+    currentUser = null;
+    try {
+      await _clearSession();
+    } catch (_) {}
+    return const Success(null);
   }
 
   @override
   Future<Result<AuthUser>> updateProfile({
     String? name,
-    String? photoUrl,
+    String? email,
+    String? phone,
   }) async {
-    final firebaseUser = _remoteSource.currentUser;
-    if (firebaseUser == null) {
-      return Error(const AuthFailure(message: 'No authenticated user'));
+    final user = currentUser;
+    if (user == null) {
+      return const Error(AuthFailure(message: 'No authenticated user'));
     }
-    try {
-      if (name != null) {
-        await firebaseUser.updateDisplayName(name);
-      }
-      if (photoUrl != null) {
-        await firebaseUser.updatePhotoURL(photoUrl);
-      }
-      await firebaseUser.reload();
-      final updated = _remoteSource.currentUser;
-      final user = _mapFirebaseUser(updated);
-      if (user == null) {
-        return Error(const AuthFailure(message: 'Failed to load profile'));
-      }
-      try {
-        final updateData = <String, dynamic>{
-          'updatedAt': FieldValue.serverTimestamp(),
-        };
-        if (name != null) updateData['name'] = name;
-        if (photoUrl != null) updateData['photoUrl'] = photoUrl;
-        await _firestore.update(
-          collection: _usersCollection,
-          id: user.id,
-          data: updateData,
-        );
-      } catch (e, st) {
-        AppLogger.error('Failed to update Firestore profile', e, st);
-      }
-      return Success(user);
-    } catch (e) {
-      return Error(FirebaseErrorHandler.handleAuthError(e));
-    }
+    final updated = user.copyWith(
+      name: name ?? user.name,
+      email: email ?? user.email,
+      phone: phone ?? user.phone,
+    );
+    await _saveUser(updated);
+    currentUser = updated;
+    return Success(updated);
   }
 }

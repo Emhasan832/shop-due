@@ -53,10 +53,10 @@ final class _CustomerFormScreenState
 
     await ref.read(customerFormNotifierProvider.notifier).save(
           customerId: widget.customerId,
-          name: _nameController.text,
-          email: _emailController.text,
-          phone: _phoneController.text,
-          address: _addressController.text,
+          name: _nameController.text.trim(),
+          email: _emailController.text.trim(),
+          phone: _phoneController.text.trim(),
+          address: _addressController.text.trim(),
         );
   }
 
@@ -101,15 +101,16 @@ final class _CustomerFormScreenState
       },
     );
 
-    ref.listen<AsyncValue<Customer?>>(
-      customerByIdProvider(widget.customerId ?? ''),
-      (_, next) {
-        if (!_isEditing) return;
-        next.whenData((customer) {
-          if (customer != null) _initForm(customer);
-        });
-      },
-    );
+    if (_isEditing) {
+      ref.listen<AsyncValue<Customer?>>(
+        customerByIdProvider(widget.customerId!),
+        (_, next) {
+          next.whenData((customer) {
+            if (customer != null) _initForm(customer);
+          });
+        },
+      );
+    }
 
     final isLoading = formState is CustomerFormSaving;
 
@@ -127,82 +128,102 @@ final class _CustomerFormScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildNameField(),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        _isEditing ? Icons.edit_rounded : Icons.person_add_rounded,
+                        size: 48,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _isEditing ? 'Update customer details' : 'Add a new customer',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                TextFormField(
+                  controller: _nameController,
+                  textInputAction: TextInputAction.next,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Full Name *',
+                    prefixIcon: Icon(Icons.person_rounded),
+                    hintText: 'Enter customer name',
+                  ),
+                  validator: (v) => Validators.name(v, field: 'Name'),
+                ),
                 const SizedBox(height: 16),
-                _buildEmailField(),
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Email Address *',
+                    prefixIcon: Icon(Icons.email_rounded),
+                    hintText: 'customer@example.com',
+                  ),
+                  validator: (v) => Validators.email(v),
+                ),
                 const SizedBox(height: 16),
-                _buildPhoneField(),
+                TextFormField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone Number',
+                    prefixIcon: Icon(Icons.phone_rounded),
+                    hintText: '+1234567890',
+                  ),
+                  validator: (v) =>
+                      v?.trim().isEmpty == true ? null : Validators.phone(v),
+                ),
                 const SizedBox(height: 16),
-                _buildAddressField(),
+                TextFormField(
+                  controller: _addressController,
+                  textInputAction: TextInputAction.done,
+                  textCapitalization: TextCapitalization.sentences,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Address',
+                    prefixIcon: Icon(Icons.location_on_rounded),
+                    hintText: 'Street, city, zip code',
+                    alignLabelWithHint: true,
+                  ),
+                ),
                 const SizedBox(height: 32),
                 FilledButton.icon(
                   onPressed: isLoading ? null : _submit,
                   icon: Icon(_isEditing
                       ? Icons.save_rounded
                       : Icons.person_add_rounded),
-                  label: Text(_isEditing ? 'Update Customer' : 'Add Customer'),
+                  label: Text(_isEditing
+                      ? 'Update Customer'
+                      : 'Add Customer'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 52),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildNameField() {
-    return TextFormField(
-      controller: _nameController,
-      textInputAction: TextInputAction.next,
-      textCapitalization: TextCapitalization.words,
-      decoration: const InputDecoration(
-        labelText: 'Name',
-        prefixIcon: Icon(Icons.person_rounded),
-      ),
-      validator: (v) => Validators.name(v),
-    );
-  }
-
-  Widget _buildEmailField() {
-    return TextFormField(
-      controller: _emailController,
-      keyboardType: TextInputType.emailAddress,
-      textInputAction: TextInputAction.next,
-      decoration: const InputDecoration(
-        labelText: 'Email',
-        prefixIcon: Icon(Icons.email_rounded),
-      ),
-      validator: (v) => Validators.email(v),
-    );
-  }
-
-  Widget _buildPhoneField() {
-    return TextFormField(
-      controller: _phoneController,
-      keyboardType: TextInputType.phone,
-      textInputAction: TextInputAction.next,
-      decoration: const InputDecoration(
-        labelText: 'Phone (optional)',
-        prefixIcon: Icon(Icons.phone_rounded),
-      ),
-      validator: (v) =>
-          v?.trim().isEmpty == true ? null : Validators.phone(v),
-    );
-  }
-
-  Widget _buildAddressField() {
-    return TextFormField(
-      controller: _addressController,
-      textInputAction: TextInputAction.done,
-      textCapitalization: TextCapitalization.sentences,
-      minLines: 2,
-      maxLines: 4,
-      decoration: const InputDecoration(
-        labelText: 'Address (optional)',
-        prefixIcon: Icon(Icons.location_on_rounded),
-        alignLabelWithHint: true,
-      ),
-      validator: (v) => null,
     );
   }
 }

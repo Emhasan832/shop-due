@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/domain/entities/payment.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/price_calculator.dart';
 
 final class PaymentCard extends StatelessWidget {
   final Payment payment;
@@ -50,7 +51,7 @@ final class PaymentCard extends StatelessWidget {
             ),
           ),
           Text(
-            '-\$${payment.amount.toStringAsFixed(2)}',
+            '-${PriceCalculator.formatBdt(payment.amount)}',
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.bold,
               color: Colors.green,

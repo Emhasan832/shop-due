@@ -4,18 +4,22 @@ final class DashboardData {
   final String shopName;
   final String ownerName;
   final int totalCustomers;
-  final double totalDue;
+  final double totalSales;
   final double todaySales;
-  final double cashBalance;
+  final double totalDue;
+  final double totalPaid;
+  final double remainingDue;
   final List<Transaction> recentTransactions;
 
   const DashboardData({
     required this.shopName,
     required this.ownerName,
     required this.totalCustomers,
-    required this.totalDue,
-    required this.todaySales,
-    required this.cashBalance,
+    this.totalSales = 0,
+    this.todaySales = 0,
+    this.totalDue = 0,
+    this.totalPaid = 0,
+    this.remainingDue = 0,
     required this.recentTransactions,
   });
 }

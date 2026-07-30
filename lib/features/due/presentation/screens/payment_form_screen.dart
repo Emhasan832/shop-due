@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/domain/entities/due.dart';
 import '../../../../core/errors/result.dart';
+import '../../../../core/utils/price_calculator.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../data/di/hive_providers.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
@@ -23,11 +24,28 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
   final _amountController = TextEditingController();
 
   Due? _due;
+  bool _loadingDue = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDue();
+  }
 
   @override
   void dispose() {
     _amountController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadDue() async {
+    final dueRepo = ref.read(dueRepositoryProvider);
+    final dueResult = await dueRepo.getDue(widget.dueId);
+    if (!mounted) return;
+    setState(() {
+      _loadingDue = false;
+      _due = dueResult.dataOrNull;
+    });
   }
 
   @override
@@ -68,6 +86,36 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
 
     final isLoading = formState is PaymentFormSaving;
 
+    if (_loadingDue) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Make Payment')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_due == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Make Payment')),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 64,
+                  color: theme.colorScheme.error),
+              const SizedBox(height: 16),
+              Text('Due not found',
+                  style: theme.textTheme.titleLarge),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: () => context.pop(),
+                child: const Text('Go Back'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Make Payment')),
       body: LoadingOverlay(
@@ -80,9 +128,9 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildDueInfo(),
+                _buildDueInfo(theme),
                 const SizedBox(height: 24),
-                _buildAmountField(),
+                _buildAmountField(theme),
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: isLoading ? null : _submit,
@@ -97,9 +145,7 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
     );
   }
 
-  Widget _buildDueInfo() {
-    if (_due == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
+  Widget _buildDueInfo(ThemeData theme) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -117,12 +163,12 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    'Original: \$${_due!.amount.toStringAsFixed(2)}',
+                    'Original: ${PriceCalculator.formatBdt(_due!.amount)}',
                     style: theme.textTheme.bodyMedium,
                   ),
                 ),
                 Text(
-                  'Remaining: \$${_due!.remainingAmount.toStringAsFixed(2)}',
+                  'Remaining: ${PriceCalculator.formatBdt(_due!.remainingAmount)}',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -135,16 +181,16 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
     );
   }
 
-  Widget _buildAmountField() {
+  Widget _buildAmountField(ThemeData theme) {
     return TextFormField(
       controller: _amountController,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textInputAction: TextInputAction.done,
       decoration: InputDecoration(
         labelText: 'Payment Amount',
-        prefixText: '\$ ',
+        prefixText: '৳ ',
         prefixIcon: const Icon(Icons.payments_rounded),
-        suffixIcon: _due != null && _due!.remainingAmount > 0
+        suffixIcon: _due!.remainingAmount > 0
             ? TextButton(
                 onPressed: () {
                   _amountController.text =
@@ -157,7 +203,7 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
       validator: (v) {
         final numError = Validators.positiveNumber(v, field: 'Amount');
         if (numError != null) return numError;
-        if (_due != null && double.parse(v!.trim()) > _due!.remainingAmount) {
+        if (v != null && double.parse(v.trim()) > _due!.remainingAmount) {
           return 'Amount exceeds remaining due';
         }
         return null;
@@ -168,26 +214,11 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final dueRepo = ref.read(dueRepositoryProvider);
-    final dueResult = await dueRepo.getDue(widget.dueId);
-
-    final due = dueResult.dataOrNull;
-    if (due == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Due not found')),
-        );
-      });
-      return;
-    }
-    _due = due;
-
     ref.read(paymentFormNotifierProvider.notifier).pay(
-          customerId: due.customerId,
+          customerId: _due!.customerId,
           dueId: widget.dueId,
           amount: double.parse(_amountController.text.trim()),
-          currentRemaining: due.remainingAmount,
+          currentRemaining: _due!.remainingAmount,
         );
   }
 }

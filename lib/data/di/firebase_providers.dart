@@ -6,6 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../datasources/remote/auth_remote_source.dart';
 import '../datasources/remote/firestore_remote_source.dart';
 
+final firebaseAvailableProvider = Provider<bool>((ref) {
+  try {
+    Firebase.app();
+    return true;
+  } catch (_) {
+    return false;
+  }
+});
+
 final firebaseAppProvider = Provider<FirebaseApp>((ref) {
   throw UnimplementedError(
     'Firebase must be initialized before accessing this provider. '

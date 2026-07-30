@@ -19,7 +19,9 @@ final class SettingsRemoteSource {
         'currency': settings.currency,
         'themeMode': settings.themeMode.name,
         'language': settings.language,
-        'notificationsEnabled': settings.notificationsEnabled,
+        'phone': settings.phone,
+        'email': settings.email,
+        'businessAddress': settings.businessAddress,
         'lastSync': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       return const Success(null);

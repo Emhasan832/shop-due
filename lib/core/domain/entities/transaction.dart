@@ -1,6 +1,6 @@
 enum TransactionStatus { pending, completed, cancelled, refunded }
 
-enum TransactionType { sale, due, payment, generate }
+enum TransactionType { sale, due, payment, expense }
 
 final class TransactionItem {
   final String productId;

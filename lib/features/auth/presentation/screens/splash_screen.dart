@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../domain/user.dart';
 import '../providers/auth_providers.dart';
 
 final class SplashScreen extends ConsumerStatefulWidget {
@@ -33,19 +34,6 @@ final class _SplashScreenState extends ConsumerState<SplashScreen>
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
     _controller.forward();
-    _checkAuth();
-  }
-
-  Future<void> _checkAuth() async {
-    await Future.delayed(const Duration(milliseconds: 1500));
-    if (!mounted) return;
-    final user = ref.read(currentUserProvider);
-    if (!mounted) return;
-    if (user != null) {
-      context.go('/dashboard');
-    } else {
-      context.go('/login');
-    }
   }
 
   @override
@@ -56,6 +44,16 @@ final class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<AuthUser?>>(restoreSessionProvider, (_, next) {
+      next.whenData((user) {
+        if (!mounted) return;
+        Future.delayed(const Duration(milliseconds: 800), () {
+          if (!context.mounted) return;
+          context.go(user != null ? '/dashboard' : '/login');
+        });
+      });
+    });
+
     final theme = Theme.of(context);
     return Scaffold(
       body: Center(

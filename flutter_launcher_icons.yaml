@@ -1,0 +1,13 @@
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "web/icons/ShopDue.png"
+  adaptive_icon_background: "#1565C0"
+  adaptive_icon_foreground: "web/icons/ShopDue.png"
+  web:
+    generate: true
+    image_path: "web/icons/ShopDue.png"
+  windows:
+    generate: false
+  macos:
+    generate: false

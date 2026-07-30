@@ -1,84 +1,123 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/domain/entities/customer.dart';
+import '../../../../core/theme/app_colors.dart';
 
-String customerInitials(String name) {
+String _customerInitials(String name) {
   final parts = name.trim().split(RegExp(r'\s+'));
   if (parts.length >= 2) {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
-  return name.isNotEmpty ? name[0].toUpperCase() : '?';
+  if (parts.isNotEmpty && parts.first.isNotEmpty) {
+    return parts.first[0].toUpperCase();
+  }
+  return '?';
 }
 
-final class CustomerCard extends StatelessWidget {
+final class CustomerCard extends ConsumerWidget {
   final Customer customer;
   final VoidCallback? onTap;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const CustomerCard({
     super.key,
     required this.customer,
     this.onTap,
+    this.onEdit,
+    this.onDelete,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final initials = _customerInitials(customer.name);
+
     return Card(
-      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      color: AppColors.cardBackground,
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             children: [
               CircleAvatar(
-                radius: 22,
-                backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Text(
-                    customerInitials(customer.name),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.onPrimaryContainer,
-                    fontWeight: FontWeight.bold,
+                radius: 20,
+                backgroundColor: AppColors.primary,
+                child: Text(
+                  initials,
+                  style: const TextStyle(
+                    color: AppColors.onPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       customer.name,
-                      style: theme.textTheme.titleSmall?.copyWith(
+                      style: const TextStyle(
+                        color: AppColors.onSurface,
                         fontWeight: FontWeight.w600,
+                        fontSize: 14,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      customer.email,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      customer.phone ?? 'No phone',
+                      style: const TextStyle(
+                        color: AppColors.onSurfaceVariant,
+                        fontSize: 12,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              if (customer.phone case final phone?)
-                Text(
-                  phone,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              const SizedBox(width: 4),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert_rounded, size: 20, color: AppColors.onSurfaceVariant),
+                color: AppColors.surfaceVariant,
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: theme.colorScheme.onSurfaceVariant,
-                size: 20,
+                onSelected: (value) {
+                  if (value == 'edit') onEdit?.call();
+                  if (value == 'delete') onDelete?.call();
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: ListTile(
+                      leading: Icon(Icons.edit_rounded, color: AppColors.onSurface),
+                      title: Text('Edit', style: TextStyle(color: AppColors.onSurface)),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: ListTile(
+                      leading: Icon(Icons.delete_rounded, color: AppColors.error),
+                      title: Text('Delete', style: TextStyle(color: AppColors.error)),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

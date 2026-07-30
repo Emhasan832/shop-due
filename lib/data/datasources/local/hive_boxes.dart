@@ -5,4 +5,15 @@ abstract final class HiveBoxes {
   static const String dues = 'dues';
   static const String payments = 'payments';
   static const String syncQueue = 'sync_queue';
+  static const String auth = 'auth';
+
+  static const List<String> all = [
+    customers,
+    transactions,
+    settings,
+    dues,
+    payments,
+    syncQueue,
+    auth,
+  ];
 }

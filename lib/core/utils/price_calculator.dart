@@ -1,4 +1,13 @@
+import 'package:intl/intl.dart';
+
 abstract final class PriceCalculator {
+  static final bdtFormat = NumberFormat.currency(
+    locale: 'bn_BD',
+    symbol: '৳',
+    decimalDigits: 0,
+  );
+
+  static String formatBdt(double amount) => bdtFormat.format(amount);
   static double calculateDiscount(double originalPrice, double discountedPrice) {
     if (originalPrice <= 0) return 0;
     final discount = ((originalPrice - discountedPrice) / originalPrice) * 100;

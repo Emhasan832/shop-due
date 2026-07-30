@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/date_formatter.dart';
-import '../../../../shared/widgets/responsive_layout.dart';
+import '../../../../core/utils/price_calculator.dart';
 import '../../domain/report_data.dart';
 import '../providers/reports_providers.dart';
 import '../widgets/report_charts.dart';
@@ -38,12 +39,41 @@ final class _ReportsScreenState extends ConsumerState<ReportsScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Reports'),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Daily'),
-            Tab(text: 'Monthly'),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: BoxDecoration(
+              color: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHighest
+                  .withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              indicator: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              indicatorSize: TabBarIndicatorSize.tab,
+              labelColor: Theme.of(context).colorScheme.onPrimary,
+              unselectedLabelColor:
+                  Theme.of(context).colorScheme.onSurfaceVariant,
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.w400,
+                fontSize: 13,
+              ),
+              tabs: const [
+                Tab(text: 'Daily'),
+                Tab(text: 'Monthly'),
+              ],
+            ),
+          ),
         ),
       ),
       body: RefreshIndicator(
@@ -81,43 +111,57 @@ final class _DailyReport extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 16),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: Text(
             DateFormatter.fullDate(today),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: ResponsiveLayout(
-            mobile: Column(
-              children: [
-                ReportSummaryCard(
-                  label: 'Sales',
-                  value: '\$${data.dailySales.toStringAsFixed(2)}',
-                  icon: Icons.trending_up_rounded,
-                  color: Colors.blue,
-                ),
-                const SizedBox(height: 12),
-                ReportSummaryCard(
-                  label: 'Collections',
-                  value: '\$${data.dailyCollections.toStringAsFixed(2)}',
-                  icon: Icons.payments_rounded,
-                  color: Colors.green,
-                ),
-                const SizedBox(height: 12),
-                ReportSummaryCard(
-                  label: 'Due Today',
-                  value: '\$${data.dailyDues.toStringAsFixed(2)}',
-                  icon: Icons.account_balance_rounded,
-                  color: Colors.orange,
-                ),
-              ],
-            ),
-            tablet: _gridSummary(data.dailySales, data.dailyCollections, data.dailyDues, 'Due Today'),
-            desktop: _gridSummary(data.dailySales, data.dailyCollections, data.dailyDues, 'Due Today'),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final cardWidth = (constraints.maxWidth - 12) / 2;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Sales',
+                    value: PriceCalculator.formatBdt(data.dailySales),
+                    icon: Icons.trending_up_rounded,
+                    color: AppColors.primary,
+                  )),
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Collections',
+                    value: PriceCalculator.formatBdt(data.dailyCollections),
+                    icon: Icons.payments_rounded,
+                    color: AppColors.success,
+                  )),
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Due Today',
+                    value: PriceCalculator.formatBdt(data.dailyDues),
+                    icon: Icons.account_balance_rounded,
+                    color: AppColors.warning,
+                  )),
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Expenses',
+                    value: PriceCalculator.formatBdt(data.dailyExpenses),
+                    icon: Icons.money_off_rounded,
+                    color: AppColors.error,
+                  )),
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Net Profit',
+                    value: PriceCalculator.formatBdt(data.dailyNetProfit),
+                    icon: Icons.show_chart_rounded,
+                    color: data.dailyNetProfit >= 0 ? AppColors.success : AppColors.error,
+                  )),
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: 20),
@@ -125,7 +169,6 @@ final class _DailyReport extends StatelessWidget {
       ],
     );
   }
-
 }
 
 final class _MonthlyReport extends StatelessWidget {
@@ -142,43 +185,57 @@ final class _MonthlyReport extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 16),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: Text(
             DateFormatter.monthYear(now),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: ResponsiveLayout(
-            mobile: Column(
-              children: [
-                ReportSummaryCard(
-                  label: 'Sales',
-                  value: '\$${data.monthlySales.toStringAsFixed(2)}',
-                  icon: Icons.trending_up_rounded,
-                  color: Colors.blue,
-                ),
-                const SizedBox(height: 12),
-                ReportSummaryCard(
-                  label: 'Collections',
-                  value: '\$${data.monthlyCollections.toStringAsFixed(2)}',
-                  icon: Icons.payments_rounded,
-                  color: Colors.green,
-                ),
-                const SizedBox(height: 12),
-                ReportSummaryCard(
-                  label: 'Remaining Due',
-                  value: '\$${data.remainingDue.toStringAsFixed(2)}',
-                  icon: Icons.account_balance_rounded,
-                  color: Colors.orange,
-                ),
-              ],
-            ),
-            tablet: _gridSummary(data.monthlySales, data.monthlyCollections, data.remainingDue, 'Remaining Due'),
-            desktop: _gridSummary(data.monthlySales, data.monthlyCollections, data.remainingDue, 'Remaining Due'),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final cardWidth = (constraints.maxWidth - 12) / 2;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Sales',
+                    value: PriceCalculator.formatBdt(data.monthlySales),
+                    icon: Icons.trending_up_rounded,
+                    color: AppColors.primary,
+                  )),
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Collections',
+                    value: PriceCalculator.formatBdt(data.monthlyCollections),
+                    icon: Icons.payments_rounded,
+                    color: AppColors.success,
+                  )),
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Remaining Due',
+                    value: PriceCalculator.formatBdt(data.remainingDue),
+                    icon: Icons.account_balance_rounded,
+                    color: AppColors.warning,
+                  )),
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Expenses',
+                    value: PriceCalculator.formatBdt(data.monthlyExpenses),
+                    icon: Icons.money_off_rounded,
+                    color: AppColors.error,
+                  )),
+                  SizedBox(width: cardWidth, child: ReportSummaryCard(
+                    label: 'Net Profit',
+                    value: PriceCalculator.formatBdt(data.monthlyNetProfit),
+                    icon: Icons.show_chart_rounded,
+                    color: data.monthlyNetProfit >= 0 ? AppColors.success : AppColors.error,
+                  )),
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: 20),
@@ -191,37 +248,6 @@ final class _MonthlyReport extends StatelessWidget {
   }
 }
 
-Widget _gridSummary(double sales, double collections, double third, String thirdLabel) {
-  return GridView.count(
-    crossAxisCount: 3,
-    shrinkWrap: true,
-    physics: const NeverScrollableScrollPhysics(),
-    mainAxisSpacing: 12,
-    crossAxisSpacing: 12,
-    childAspectRatio: 2.2,
-    children: [
-      ReportSummaryCard(
-        label: 'Sales',
-        value: '\$${sales.toStringAsFixed(2)}',
-        icon: Icons.trending_up_rounded,
-        color: Colors.blue,
-      ),
-      ReportSummaryCard(
-        label: 'Collections',
-        value: '\$${collections.toStringAsFixed(2)}',
-        icon: Icons.payments_rounded,
-        color: Colors.green,
-      ),
-      ReportSummaryCard(
-        label: thirdLabel,
-        value: '\$${third.toStringAsFixed(2)}',
-        icon: Icons.account_balance_rounded,
-        color: Colors.orange,
-      ),
-    ],
-  );
-}
-
 final class _ReportShimmer extends StatelessWidget {
   const _ReportShimmer();
 
@@ -229,16 +255,32 @@ final class _ReportShimmer extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.surfaceContainerHighest;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       children: [
-        Container(height: 16, width: 160, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4))),
+        Container(
+          height: 16,
+          width: 160,
+          decoration:
+              BoxDecoration(color: color, borderRadius: BorderRadius.circular(4)),
+        ),
         const SizedBox(height: 16),
-        ...List.generate(3, (_) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Container(height: 80, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12))),
-        )),
+        ...List.generate(
+          3,
+          (_) => Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Container(
+              height: 80,
+              decoration:
+                  BoxDecoration(color: color, borderRadius: BorderRadius.circular(22)),
+            ),
+          ),
+        ),
         const SizedBox(height: 16),
-        Container(height: 240, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12))),
+        Container(
+          height: 240,
+          decoration:
+              BoxDecoration(color: color, borderRadius: BorderRadius.circular(22)),
+        ),
       ],
     );
   }
@@ -259,11 +301,15 @@ final class _ReportError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_rounded, size: 64, color: theme.colorScheme.error),
+            Icon(Icons.cloud_off_rounded,
+                size: 64, color: theme.colorScheme.error),
             const SizedBox(height: 16),
             Text('Something went wrong', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
-            Text(message, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant), textAlign: TextAlign.center),
+            Text(message,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant),
+                textAlign: TextAlign.center),
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: onRetry,

@@ -161,7 +161,9 @@ final class PaymentFormNotifier extends Notifier<PaymentFormState> {
     final existingResult = await dueRepo.getDue(dueId);
     final existing = existingResult.dataOrNull;
     if (existing == null) {
-      state = const PaymentFormError('Due not found');
+      state = PaymentFormError(
+        existingResult.failureOrNull?.message ?? 'Due not found',
+      );
       return;
     }
 

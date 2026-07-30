@@ -105,22 +105,24 @@ final class SyncService {
       HiveBoxes.settings,
       'app_settings',
     );
-    result.fold(
-      (model) {
+    await result.fold(
+      (model) async {
         if (model != null) {
           final updated = SettingsModel(
             themeMode: model.themeMode,
             currency: model.currency,
             language: model.language,
-            notificationsEnabled: model.notificationsEnabled,
             lastSync: DateTime.now(),
             shopName: model.shopName,
             ownerName: model.ownerName,
+            phone: model.phone,
+            email: model.email,
+            businessAddress: model.businessAddress,
           );
-          source.put(HiveBoxes.settings, 'app_settings', updated);
+          await source.put(HiveBoxes.settings, 'app_settings', updated);
         }
       },
-      (_) {},
+      (_) async {},
     );
   }
 

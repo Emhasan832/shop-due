@@ -31,11 +31,6 @@ final class AuthNotifierError extends AuthNotifierState {
   const AuthNotifierError(this.message);
 }
 
-final class AuthNotifierOtpSent extends AuthNotifierState {
-  final String verificationId;
-  const AuthNotifierOtpSent(this.verificationId);
-}
-
 final class AuthNotifierProfileUpdated extends AuthNotifierState {
   final AuthUser user;
   const AuthNotifierProfileUpdated(this.user);
@@ -51,31 +46,28 @@ final authNotifierProvider =
 final class AuthNotifier extends Notifier<AuthNotifierState> {
   @override
   AuthNotifierState build() {
-    ref.listen(authStateChangesProvider, (previous, next) {
-      next.whenData((user) {
-        if (user != null) {
-          if (state is! AuthNotifierAuthenticated) {
-            state = AuthNotifierAuthenticated(user);
-          }
-        } else {
-          if (state is! AuthNotifierUnauthenticated &&
-              state is! AuthNotifierInitial) {
-            state = const AuthNotifierUnauthenticated();
-          }
-        }
-      });
-    });
+    _restore();
     return const AuthNotifierInitial();
+  }
+
+  Future<void> _restore() async {
+    final repo = ref.read(authRepositoryProvider) as dynamic;
+    final user = await repo.restoreSession();
+    if (user != null) {
+      state = AuthNotifierAuthenticated(user);
+    } else {
+      state = const AuthNotifierUnauthenticated();
+    }
   }
 
   AuthRepository get _repository => ref.read(authRepositoryProvider);
 
-  Future<void> sendOtp(String phoneNumber) async {
+  Future<void> login(String username, String password) async {
     state = const AuthNotifierLoading();
-    final result = await _repository.sendOtp(phoneNumber);
+    final result = await _repository.login(username, password);
     result.fold(
-      (verificationId) {
-        state = AuthNotifierOtpSent(verificationId);
+      (user) {
+        state = AuthNotifierAuthenticated(user);
       },
       (failure) {
         state = AuthNotifierError(failure.message);
@@ -83,13 +75,20 @@ final class AuthNotifier extends Notifier<AuthNotifierState> {
     );
   }
 
-  Future<void> verifyOtp(String smsCode) async {
-    final current = state;
-    if (current is! AuthNotifierOtpSent) return;
+  Future<void> createAccount({
+    required String username,
+    required String password,
+    String? name,
+    String? email,
+    String? phone,
+  }) async {
     state = const AuthNotifierLoading();
-    final result = await _repository.verifyOtp(
-      verificationId: current.verificationId,
-      smsCode: smsCode,
+    final result = await _repository.createAccount(
+      username: username,
+      password: password,
+      name: name,
+      email: email,
+      phone: phone,
     );
     result.fold(
       (user) {
@@ -116,12 +115,14 @@ final class AuthNotifier extends Notifier<AuthNotifierState> {
 
   Future<void> updateProfile({
     String? name,
-    String? photoUrl,
+    String? email,
+    String? phone,
   }) async {
     state = const AuthNotifierLoading();
     final result = await _repository.updateProfile(
       name: name,
-      photoUrl: photoUrl,
+      email: email,
+      phone: phone,
     );
     result.fold(
       (user) {

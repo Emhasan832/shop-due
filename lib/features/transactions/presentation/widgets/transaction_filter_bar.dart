@@ -17,7 +17,7 @@ final class TransactionFilterBar extends StatelessWidget {
     height: 44,
     child: ListView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       children: [
         _FilterChip(
           label: 'All',
@@ -52,12 +52,12 @@ final class TransactionFilterBar extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         _FilterChip(
-          label: 'Generated',
-          selected: selectedType == TransactionType.generate,
+          label: 'Expense',
+          selected: selectedType == TransactionType.expense,
           onSelected: () => onTypeChanged(
-            selectedType == TransactionType.generate
+            selectedType == TransactionType.expense
                 ? null
-                : TransactionType.generate,
+                : TransactionType.expense,
           ),
         ),
       ],
@@ -87,6 +87,10 @@ final class _FilterChip extends StatelessWidget {
       labelStyle: theme.textTheme.labelMedium?.copyWith(
         fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
       ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      side: BorderSide.none,
     );
   }
 }

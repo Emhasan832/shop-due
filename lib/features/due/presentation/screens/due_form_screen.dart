@@ -109,7 +109,7 @@ final class _DueFormScreenState extends ConsumerState<DueFormScreen> {
                     prefixIcon: Icon(Icons.description_rounded),
                     alignLabelWithHint: true,
                   ),
-                  validator: (v) => Validators.name(v, field: 'Description'),
+                  validator: (v) => Validators.description(v),
                 ),
                 const SizedBox(height: 32),
                 FilledButton.icon(

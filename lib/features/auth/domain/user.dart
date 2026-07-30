@@ -1,39 +1,35 @@
 final class AuthUser {
   final String id;
-  final String phone;
+  final String username;
   final String? name;
   final String? email;
-  final String? photoUrl;
+  final String? phone;
   final DateTime createdAt;
-  final DateTime updatedAt;
 
   const AuthUser({
     required this.id,
-    required this.phone,
+    required this.username,
     this.name,
     this.email,
-    this.photoUrl,
+    this.phone,
     required this.createdAt,
-    required this.updatedAt,
   });
 
   AuthUser copyWith({
     String? id,
-    String? phone,
+    String? username,
     String? name,
     String? email,
-    String? photoUrl,
+    String? phone,
     DateTime? createdAt,
-    DateTime? updatedAt,
   }) {
     return AuthUser(
       id: id ?? this.id,
-      phone: phone ?? this.phone,
+      username: username ?? this.username,
       name: name ?? this.name,
       email: email ?? this.email,
-      photoUrl: photoUrl ?? this.photoUrl,
+      phone: phone ?? this.phone,
       createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }

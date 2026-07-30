@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/domain/entities/due.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/price_calculator.dart';
 
 final class DueCard extends StatelessWidget {
   final Due due;
@@ -111,7 +112,7 @@ final class DueCard extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                '\$${due.amount.toStringAsFixed(2)}',
+                PriceCalculator.formatBdt(due.amount),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w500,
                 ),
@@ -131,7 +132,7 @@ final class DueCard extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                '\$${due.remainingAmount.toStringAsFixed(2)}',
+                PriceCalculator.formatBdt(due.remainingAmount),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: due.remainingAmount > 0 ? null : Colors.green,
                   fontWeight: FontWeight.w500,

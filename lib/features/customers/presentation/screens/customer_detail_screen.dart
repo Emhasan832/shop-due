@@ -1,49 +1,374 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../core/domain/entities/customer.dart';
+import '../../../../core/domain/entities/due.dart';
+import '../../../../core/domain/entities/payment.dart';
+import '../../../../core/domain/entities/transaction.dart';
 import '../../../../core/errors/result.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/price_calculator.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../data/di/hive_providers.dart';
-import '../../../../shared/widgets/error_dialog.dart';
-import '../../../../shared/widgets/responsive_layout.dart';
+import '../../../../shared/utils/transaction_helpers.dart';
 import '../../../due/presentation/providers/due_providers.dart';
-import '../../../due/presentation/widgets/balance_card.dart';
 import '../providers/customers_providers.dart';
-import '../widgets/customer_card.dart';
 import '../widgets/empty_state.dart';
 
-final class CustomerDetailScreen extends ConsumerWidget {
+const _uuid = Uuid();
+
+String customerInitials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+'));
+  if (parts.length >= 2) {
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+  if (parts.isNotEmpty && parts.first.isNotEmpty) {
+    return parts.first[0].toUpperCase();
+  }
+  return '?';
+}
+
+final _customerTransactionsProvider = FutureProvider.family<List<Transaction>, String>(
+  (ref, customerId) async {
+    final repo = ref.watch(transactionRepositoryProvider);
+    final result = await repo.getTransactions();
+    final transactions = result.dataOrNull ?? [];
+    return transactions.where((t) => t.customerId == customerId).toList();
+  },
+);
+
+final class CustomerDetailScreen extends ConsumerStatefulWidget {
   final String customerId;
 
-  const CustomerDetailScreen({
-    super.key,
-    required this.customerId,
-  });
+  const CustomerDetailScreen({super.key, required this.customerId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final customerAsync = ref.watch(customerByIdProvider(customerId));
-    final balanceAsync = ref.watch(customerBalanceProvider(customerId));
+  ConsumerState<CustomerDetailScreen> createState() => _CustomerDetailScreenState();
+}
+
+final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
+  Future<void> _refresh() async {
+    ref.invalidate(customerByIdProvider(widget.customerId));
+    ref.invalidate(customerBalanceProvider(widget.customerId));
+    ref.invalidate(_customerTransactionsProvider(widget.customerId));
+    ref.invalidate(customersListProvider);
+    await Future.wait([
+      ref.read(customerByIdProvider(widget.customerId).future),
+      ref.read(customerBalanceProvider(widget.customerId).future),
+    ]);
+  }
+
+  void _showAddDueSheet() {
+    final amountCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        bool saving = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
+            padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Add Due', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 20),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Amount',
+                    prefixText: '৳ ',
+                    prefixIcon: Icon(Icons.attach_money_rounded),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  textCapitalization: TextCapitalization.sentences,
+                  minLines: 2,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    prefixIcon: Icon(Icons.description_rounded),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: saving ? null : () async {
+                    final amountText = amountCtrl.text.trim();
+                    final descText = descCtrl.text.trim();
+                    if (amountText.isEmpty || descText.isEmpty) return;
+                    final amount = double.tryParse(amountText);
+                    if (amount == null || amount <= 0) return;
+                    setSheetState(() => saving = true);
+                    final now = DateTime.now();
+                    final due = Due(
+                      id: _uuid.v4(),
+                      customerId: widget.customerId,
+                      amount: amount,
+                      remainingAmount: amount,
+                      description: descText,
+                      status: DueStatus.active,
+                      createdAt: now,
+                      updatedAt: now,
+                    );
+                    final repo = ref.read(dueRepositoryProvider);
+                    final result = await repo.saveDue(due);
+                    result.fold(
+                      (_) {
+                        Navigator.of(ctx).pop();
+                        _refresh();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Due added')),
+                        );
+                      },
+                      (failure) {
+                        setSheetState(() => saving = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(failure.message), backgroundColor: AppColors.error),
+                        );
+                      },
+                    );
+                  },
+                  icon: const Icon(Icons.save_rounded),
+                  label: const Text('Save Due'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showAddPaymentSheet() {
+    final amountCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        bool saving = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
+            padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Add Payment', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 20),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Amount',
+                    prefixText: '৳ ',
+                    prefixIcon: Icon(Icons.payments_rounded),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  textCapitalization: TextCapitalization.sentences,
+                  minLines: 2,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Description (optional)',
+                    prefixIcon: Icon(Icons.description_rounded),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: saving ? null : () async {
+                    final amountText = amountCtrl.text.trim();
+                    if (amountText.isEmpty) return;
+                    final amount = double.tryParse(amountText);
+                    if (amount == null || amount <= 0) return;
+                    setSheetState(() => saving = true);
+                    final now = DateTime.now();
+                    final payment = Payment(
+                      id: _uuid.v4(),
+                      dueId: '',
+                      customerId: widget.customerId,
+                      amount: amount,
+                      createdAt: now,
+                    );
+                    final repo = ref.read(paymentRepositoryProvider);
+                    final result = await repo.savePayment(payment);
+                    result.fold(
+                      (_) {
+                        Navigator.of(ctx).pop();
+                        _refresh();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Payment recorded')),
+                        );
+                      },
+                      (failure) {
+                        setSheetState(() => saving = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(failure.message), backgroundColor: AppColors.error),
+                        );
+                      },
+                    );
+                  },
+                  icon: const Icon(Icons.check_circle_rounded),
+                  label: const Text('Record Payment'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.cardBackground,
+        title: const Text('Delete Customer', style: TextStyle(color: AppColors.onSurface)),
+        content: const Text(
+          'Are you sure you want to delete this customer? This action cannot be undone.',
+          style: TextStyle(color: AppColors.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.primary)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            child: const Text('Delete', style: TextStyle(color: AppColors.onError)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final result = await ref.read(customerRepositoryProvider).deleteCustomer(widget.customerId);
+    result.fold(
+      (_) {
+        ref.invalidate(customersListProvider);
+        ref.invalidate(customerByIdProvider(widget.customerId));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Customer deleted')),
+          );
+          context.pop();
+        }
+      },
+      (failure) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(failure.message), backgroundColor: AppColors.error),
+          );
+        }
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final customerAsync = ref.watch(customerByIdProvider(widget.customerId));
+    final balanceAsync = ref.watch(customerBalanceProvider(widget.customerId));
+    final transactionsAsync = ref.watch(_customerTransactionsProvider(widget.customerId));
 
     return Scaffold(
+      backgroundColor: AppColors.scaffoldBackground,
       appBar: AppBar(
-        title: const Text('Customer Details'),
+        backgroundColor: AppColors.cardBackground,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.onSurface),
+          onPressed: () => context.pop(),
+        ),
+        title: customerAsync.when(
+          data: (customer) => Text(
+            customer?.name ?? 'Customer Details',
+            style: const TextStyle(color: AppColors.onSurface),
+          ),
+          loading: () => const Text(
+            'Customer Details',
+            style: TextStyle(color: AppColors.onSurface),
+          ),
+          error: (_, _) => const Text(
+            'Customer Details',
+            style: TextStyle(color: AppColors.onSurface),
+          ),
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.account_balance_rounded),
-            onPressed: () => context.go('/customers/$customerId/dues'),
-            tooltip: 'Manage Dues',
+            icon: const Icon(Icons.phone_rounded, color: AppColors.primary),
+            tooltip: 'Call',
+            onPressed: () {
+              final phone = customerAsync.asData?.value?.phone;
+              if (phone != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Calling $phone...')),
+                );
+              }
+            },
           ),
           IconButton(
-            icon: const Icon(Icons.edit_rounded),
-            onPressed: () => context.go('/customers/$customerId/edit'),
+            icon: const Icon(Icons.edit_rounded, color: AppColors.onSurface),
+            tooltip: 'Edit',
+            onPressed: () => context.go('/customers/${widget.customerId}/edit'),
           ),
           IconButton(
-            icon: const Icon(Icons.delete_rounded),
-            onPressed: () =>
-                _confirmDelete(context, ref),
+            icon: const Icon(Icons.delete_rounded, color: AppColors.error),
+            tooltip: 'Delete',
+            onPressed: _confirmDelete,
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded, color: AppColors.onSurfaceVariant),
+            color: AppColors.surfaceVariant,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            onSelected: (value) {
+              switch (value) {
+                case 'share':
+                  break;
+                case 'dues':
+                  context.go('/customers/${widget.customerId}/dues');
+                  break;
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'share',
+                child: ListTile(
+                  leading: Icon(Icons.share_rounded, color: AppColors.onSurface),
+                  title: Text('Share', style: TextStyle(color: AppColors.onSurface)),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'dues',
+                child: ListTile(
+                  leading: Icon(Icons.account_balance_rounded, color: AppColors.onSurface),
+                  title: Text('Manage Dues', style: TextStyle(color: AppColors.onSurface)),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -59,6 +384,8 @@ final class CustomerDetailScreen extends ConsumerWidget {
           return _CustomerDetailBody(
             customer: customer,
             balanceAsync: balanceAsync,
+            transactionsAsync: transactionsAsync,
+            onRefresh: _refresh,
           );
         },
         loading: () => const _DetailShimmer(),
@@ -67,207 +394,355 @@ final class CustomerDetailScreen extends ConsumerWidget {
           title: 'Something went wrong',
           subtitle: error.toString(),
           actionLabel: 'Retry',
-          onAction: () => ref.invalidate(customerByIdProvider(customerId)),
+          onAction: () => ref.invalidate(customerByIdProvider(widget.customerId)),
         ),
       ),
-    );
-  }
-
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Customer'),
-        content: const Text(
-          'Are you sure you want to delete this customer? This action cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    final result =
-        await ref.read(customerRepositoryProvider).deleteCustomer(customerId);
-    result.fold(
-      (_) {
-        ref.invalidate(customersListProvider);
-        ref.invalidate(customerByIdProvider(customerId));
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Customer deleted')),
-          );
-          context.pop();
-        }
-      },
-      (failure) {
-        if (context.mounted) {
-          showErrorDialog(context, failure.message);
-        }
-      },
     );
   }
 }
 
 final class _CustomerDetailBody extends StatelessWidget {
   final Customer customer;
-  final AsyncValue<CustomerBalance>? balanceAsync;
+  final AsyncValue<CustomerBalance> balanceAsync;
+  final AsyncValue<List<Transaction>> transactionsAsync;
+  final Future<void> Function() onRefresh;
 
   const _CustomerDetailBody({
     required this.customer,
-    this.balanceAsync,
+    required this.balanceAsync,
+    required this.transactionsAsync,
+    required this.onRefresh,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ResponsiveLayout(
-      mobile: _buildContent(context, theme, maxWidth: null),
-      tablet: _buildContent(context, theme, maxWidth: 600),
-      desktop: _buildContent(context, theme, maxWidth: 600),
-    );
-  }
-
-  Widget _buildContent(BuildContext context, ThemeData theme, {double? maxWidth}) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth ?? double.infinity),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      color: AppColors.primary,
+      backgroundColor: AppColors.cardBackground,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+        children: [
+          Row(
             children: [
               CircleAvatar(
-                radius: 48,
-                backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Text(
-                    customerInitials(customer.name),
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    color: theme.colorScheme.onPrimaryContainer,
+                radius: 28,
+                backgroundColor: AppColors.primary,
+                child: Text(
+                  customerInitials(customer.name),
+                  style: const TextStyle(
+                    color: AppColors.onPrimary,
                     fontWeight: FontWeight.bold,
+                    fontSize: 20,
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                customer.name,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(customer.name, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 2),
+                    Text(customer.phone ?? 'No phone', style: theme.textTheme.bodySmall?.copyWith(color: AppColors.onSurfaceVariant)),
+                    Text(customer.email, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.onSurfaceVariant)),
+                  ],
                 ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      _InfoRow(
-                        icon: Icons.email_rounded,
-                        label: 'Email',
-                        value: customer.email,
-                      ),
-                      const Divider(height: 24),
-                      _InfoRow(
-                        icon: Icons.phone_rounded,
-                        label: 'Phone',
-                        value: customer.phone ?? 'Not provided',
-                        valueColor: customer.phone == null
-                            ? theme.colorScheme.onSurfaceVariant
-                            : null,
-                      ),
-                      const Divider(height: 24),
-                      _InfoRow(
-                        icon: Icons.location_on_rounded,
-                        label: 'Address',
-                        value: customer.address ?? 'Not provided',
-                        valueColor: customer.address == null
-                            ? theme.colorScheme.onSurfaceVariant
-                            : null,
-                      ),
-                      const Divider(height: 24),
-                      _InfoRow(
-                        icon: Icons.calendar_today_rounded,
-                        label: 'Customer since',
-                        value: DateFormatter.fullDate(customer.createdAt),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              balanceAsync?.whenOrNull(
-                    data: (balance) => BalanceCard(balance: balance),
-                  ) ??
-                  const SizedBox.shrink(),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => context.go('/customers/${customer.id}/dues'),
-                icon: const Icon(Icons.account_balance_rounded),
-                label: const Text('Manage Dues'),
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => context.findAncestorStateOfType<_CustomerDetailScreenState>()?._showAddDueSheet(),
+                  icon: const Icon(Icons.add_circle_rounded, size: 18),
+                  label: const Text('Add Due', style: TextStyle(fontSize: 13)),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => context.findAncestorStateOfType<_CustomerDetailScreenState>()?._showAddPaymentSheet(),
+                  icon: const Icon(Icons.payments_rounded, size: 18),
+                  label: const Text('Add Payment', style: TextStyle(fontSize: 13)),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    backgroundColor: AppColors.success,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          balanceAsync.when(
+            data: (balance) => _BalanceSummaryRow(balance: balance),
+            loading: () => const _BalanceSummaryShimmer(),
+            error: (_, _) => const SizedBox.shrink(),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              const Icon(Icons.receipt_long_rounded, color: AppColors.primary, size: 18),
+              const SizedBox(width: 6),
+              Text(
+                'Recent Transactions',
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              Text(
+                '${transactionsAsync.asData?.value.length ?? 0} items',
+                style: const TextStyle(color: AppColors.onSurfaceVariant, fontSize: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          transactionsAsync.when(
+            data: (transactions) {
+              if (transactions.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.only(top: 16),
+                  child: EmptyState(
+                    icon: Icons.receipt_long_rounded,
+                    title: 'No transactions yet',
+                    subtitle: 'Tap Add Due or Add Payment above',
+                  ),
+                );
+              }
+              return Column(
+                children: transactions.map((t) => _TransactionTile(transaction: t)).toList(),
+              );
+            },
+            loading: () => const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+            ),
+            error: (error, _) => Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: EmptyState(
+                icon: Icons.cloud_off_rounded,
+                title: 'Could not load transactions',
+                subtitle: error.toString(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _BalanceSummaryRow extends StatelessWidget {
+  final CustomerBalance balance;
+
+  const _BalanceSummaryRow({required this.balance});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _SummaryCard(
+            label: 'Due',
+            amount: balance.totalDue,
+            color: AppColors.warning,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _SummaryCard(
+            label: 'Paid',
+            amount: balance.totalPaid,
+            color: AppColors.success,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _SummaryCard(
+            label: 'Remaining',
+            amount: balance.remaining,
+            color: AppColors.primary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+final class _SummaryCard extends StatelessWidget {
+  final String label;
+  final double amount;
+  final Color color;
+
+  const _SummaryCard({
+    required this.label,
+    required this.amount,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.onSurfaceVariant,
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            PriceCalculator.formatBdt(amount),
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _TransactionTile extends StatelessWidget {
+  final Transaction transaction;
+
+  const _TransactionTile({required this.transaction});
+
+  @override
+  Widget build(BuildContext context) {
+    final typeIcon = transactionTypeIcon(transaction.type);
+    final typeColor = transactionTypeColor(transaction.type);
+    final statusColor = transactionStatusColor(transaction.status);
+
+    return Card(
+      color: AppColors.cardBackground,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: typeColor.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(typeIcon, color: typeColor, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    transaction.description,
+                    style: const TextStyle(
+                      color: AppColors.onSurface,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 14,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Text(
+                        transactionTypeLabel(transaction.type),
+                        style: TextStyle(
+                          color: typeColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        DateFormatter.relative(transaction.createdAt),
+                        style: const TextStyle(
+                          color: AppColors.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  PriceCalculator.formatBdt(transaction.amount),
+                  style: const TextStyle(
+                    color: AppColors.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    transaction.status.name,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-final class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color? valueColor;
-
-  const _InfoRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.valueColor,
-  });
+final class _BalanceSummaryShimmer extends StatelessWidget {
+  const _BalanceSummaryShimmer();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: valueColor,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+      children: List.generate(
+        3,
+        (_) => Expanded(
+          child: Container(
+            height: 64,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(
+              color: AppColors.shimmerBase,
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -277,72 +752,48 @@ final class _DetailShimmer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircleAvatar(
-              radius: 48,
-              backgroundColor: color,
+            Container(
+              width: 96,
+              height: 96,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.shimmerBase,
+              ),
             ),
             const SizedBox(height: 16),
             Container(
               width: 160,
               height: 16,
               decoration: BoxDecoration(
-                color: color,
+                color: AppColors.shimmerBase,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
             const SizedBox(height: 32),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: List.generate(
-                    4,
-                    (_) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 20,
-                            height: 20,
-                            decoration: BoxDecoration(
-                              color: color,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: 60,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: color,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Container(
-                                  width: 180,
-                                  height: 12,
-                                  decoration: BoxDecoration(
-                                    color: color,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+            Container(
+              height: 250,
+              decoration: BoxDecoration(
+                color: AppColors.shimmerBase,
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: List.generate(
+                3,
+                (_) => Expanded(
+                  child: Container(
+                    height: 64,
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.shimmerBase,
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),
