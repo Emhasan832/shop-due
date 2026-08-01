@@ -3,13 +3,62 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/domain/entities/due.dart';
 import '../../../../core/domain/entities/payment.dart';
+import '../../../../core/domain/entities/transaction.dart';
+import '../../../../core/domain/repositories/transaction_repository.dart';
 import '../../../../core/errors/result.dart';
 import '../../../../data/di/hive_providers.dart';
 
 const _uuid = Uuid();
 
+/// Records a transaction for a newly created due so the Transactions tab,
+/// reports and dashboard always show complete history.
+Future<Result<void>> createDueTransaction(
+  TransactionRepository transactionRepository, {
+  required String customerId,
+  required double amount,
+  required String description,
+  required DateTime createdAt,
+}) {
+  return transactionRepository.saveTransaction(
+    Transaction(
+      id: _uuid.v4(),
+      customerId: customerId,
+      amount: amount,
+      status: TransactionStatus.pending,
+      type: TransactionType.due,
+      description: description.trim().isEmpty ? 'Due' : description.trim(),
+      createdAt: createdAt,
+      updatedAt: createdAt,
+    ),
+  );
+}
+
+/// Records a transaction for a recorded payment so the Transactions tab,
+/// reports and dashboard always show complete history.
+Future<Result<void>> createPaymentTransaction(
+  TransactionRepository transactionRepository, {
+  required String customerId,
+  required double amount,
+  required DateTime createdAt,
+  String description = 'Payment',
+}) {
+  return transactionRepository.saveTransaction(
+    Transaction(
+      id: _uuid.v4(),
+      customerId: customerId,
+      amount: amount,
+      status: TransactionStatus.completed,
+      type: TransactionType.payment,
+      description: description,
+      createdAt: createdAt,
+      updatedAt: createdAt,
+    ),
+  );
+}
+
 final customerDuesProvider =
     FutureProvider.family<List<Due>, String>((ref, customerId) async {
+  ref.watch(appDataChangesProvider);
   final repo = ref.watch(dueRepositoryProvider);
   final result = await repo.getDuesByCustomer(customerId);
   return result.dataOrNull ?? [];
@@ -17,6 +66,7 @@ final customerDuesProvider =
 
 final duePaymentsProvider =
     FutureProvider.family<List<Payment>, String>((ref, dueId) async {
+  ref.watch(appDataChangesProvider);
   final repo = ref.watch(paymentRepositoryProvider);
   final result = await repo.getPaymentsByDue(dueId);
   return result.dataOrNull ?? [];
@@ -36,6 +86,7 @@ final class CustomerBalance {
 
 final customerBalanceProvider =
     FutureProvider.family<CustomerBalance, String>((ref, customerId) async {
+  ref.watch(appDataChangesProvider);
   final dueRepo = ref.watch(dueRepositoryProvider);
   final paymentRepo = ref.watch(paymentRepositoryProvider);
 
@@ -70,7 +121,8 @@ final class DueFormSaving extends DueFormState {
 }
 
 final class DueFormSuccess extends DueFormState {
-  const DueFormSuccess();
+  final Due due;
+  const DueFormSuccess(this.due);
 }
 
 final class DueFormError extends DueFormState {
@@ -105,10 +157,20 @@ final class DueFormNotifier extends Notifier<DueFormState> {
     );
 
     final result = await ref.read(dueRepositoryProvider).saveDue(due);
-    result.fold(
-      (_) => state = const DueFormSuccess(),
-      (failure) => state = DueFormError(failure.message),
+    if (result is Error) {
+      state = DueFormError(result.failure.message);
+      return;
+    }
+
+    await createDueTransaction(
+      ref.read(transactionRepositoryProvider),
+      customerId: customerId,
+      amount: amount,
+      description: description,
+      createdAt: now,
     );
+
+    state = DueFormSuccess(due);
   }
 
   void reset() => state = const DueFormInitial();
@@ -194,10 +256,20 @@ final class PaymentFormNotifier extends Notifier<PaymentFormState> {
 
     final paymentRepo = ref.read(paymentRepositoryProvider);
     final savePaymentResult = await paymentRepo.savePayment(payment);
-    savePaymentResult.fold(
-      (_) => state = const PaymentFormSuccess(),
-      (failure) => state = PaymentFormError(failure.message),
+    if (savePaymentResult is Error) {
+      state = PaymentFormError(savePaymentResult.failure.message);
+      return;
+    }
+
+    await createPaymentTransaction(
+      ref.read(transactionRepositoryProvider),
+      customerId: customerId,
+      amount: amount,
+      createdAt: now,
+      description: 'Payment',
     );
+
+    state = const PaymentFormSuccess();
   }
 
   void reset() => state = const PaymentFormInitial();

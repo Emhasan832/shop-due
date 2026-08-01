@@ -69,4 +69,9 @@ final class PaymentRepositoryImpl implements PaymentRepository {
       return Error(UnknownFailure(message: e.toString()));
     }
   }
+
+  @override
+  Future<Result<void>> deletePayment(String id) async {
+    return await _localSource.delete(HiveBoxes.payments, id);
+  }
 }

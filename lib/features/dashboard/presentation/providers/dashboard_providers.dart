@@ -8,6 +8,7 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../domain/dashboard_data.dart';
 
 final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
+  ref.watch(appDataChangesProvider);
   final customerRepo = ref.watch(customerRepositoryProvider);
   final transactionRepo = ref.watch(transactionRepositoryProvider);
   final dueRepo = ref.watch(dueRepositoryProvider);

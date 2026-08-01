@@ -11,4 +11,6 @@ abstract interface class PaymentRepository {
   Future<Result<Payment?>> getPayment(String id);
 
   Future<Result<void>> savePayment(Payment payment);
+
+  Future<Result<void>> deletePayment(String id);
 }

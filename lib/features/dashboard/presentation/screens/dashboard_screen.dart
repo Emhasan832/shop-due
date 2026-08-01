@@ -46,7 +46,7 @@ final class DashboardScreen extends ConsumerWidget {
           ),
           IconButton(
             icon: const Icon(Icons.person),
-            onPressed: () => context.go('/profile'),
+            onPressed: () => context.push('/profile'),
           ),
         ],
       ),
@@ -89,8 +89,10 @@ final class _DashboardBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildWelcomeBanner(theme),
+        _buildWelcomeBanner(context, theme),
         const SizedBox(height: 20),
+        _buildSectionTitle('Overview', theme),
+        const SizedBox(height: 12),
         _buildStatsGrid(context, theme, crossAxisCount: 2),
         const SizedBox(height: 24),
         _buildRecentTransactions(context, theme),
@@ -102,8 +104,10 @@ final class _DashboardBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildWelcomeBanner(theme),
+        _buildWelcomeBanner(context, theme),
         const SizedBox(height: 20),
+        _buildSectionTitle('Overview', theme),
+        const SizedBox(height: 12),
         _buildStatsGrid(context, theme, crossAxisCount: 3),
         const SizedBox(height: 24),
         _buildRecentTransactions(context, theme),
@@ -118,8 +122,10 @@ final class _DashboardBody extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildWelcomeBanner(theme),
+            _buildWelcomeBanner(context, theme),
             const SizedBox(height: 20),
+            _buildSectionTitle('Overview', theme),
+            const SizedBox(height: 12),
             _buildStatsGrid(context, theme, crossAxisCount: 3),
             const SizedBox(height: 24),
             _buildRecentTransactions(context, theme),
@@ -129,10 +135,19 @@ final class _DashboardBody extends StatelessWidget {
     );
   }
 
-  Widget _buildWelcomeBanner(ThemeData theme) {
+  Widget _buildSectionTitle(String title, ThemeData theme) {
+    return Text(
+      title,
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+
+  Widget _buildWelcomeBanner(BuildContext context, ThemeData theme) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
@@ -143,7 +158,7 @@ final class _DashboardBody extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
             color: AppColors.primary.withValues(alpha: 0.3),
@@ -155,104 +170,67 @@ final class _DashboardBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.store_rounded,
-                  color: Colors.white,
-                  size: 24,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  'Today',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
           Text(
             'Good ${_greeting()},',
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: Colors.white.withValues(alpha: 0.8),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: Colors.white.withValues(alpha: 0.85),
             ),
           ),
-          const SizedBox(height: 2),
           Text(
             data.ownerName,
-            style: theme.textTheme.headlineSmall?.copyWith(
+            style: theme.textTheme.titleMedium?.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Icon(
-                  Icons.trending_up_rounded,
-                color: Colors.greenAccent,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  "Today's Sales: ${PriceCalculator.formatBdt(data.todaySales)}",
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
+          const SizedBox(height: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => context.go('/transactions'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.trending_up_rounded,
+                    color: Colors.greenAccent,
+                    size: 18,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      "Today's Sales: ${PriceCalculator.formatBdt(data.todaySales)}",
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  List<Widget> _statCards() {
+  List<Widget> _statCards(BuildContext context) {
     return [
       StatCard(
         label: 'Total Customers',
         value: data.totalCustomers.toString(),
         icon: Icons.people_rounded,
         color: AppColors.primary,
+        onTap: () => context.go('/customers'),
       ),
       StatCard(
         label: 'Total Sales',
         value: PriceCalculator.formatBdt(data.totalSales),
         icon: Icons.shopping_cart_rounded,
         color: AppColors.success,
-      ),
-      StatCard(
-        label: "Today's Sales",
-        value: PriceCalculator.formatBdt(data.todaySales),
-        icon: Icons.trending_up_rounded,
-        color: AppColors.info,
-      ),
-      StatCard(
-        label: 'Total Due',
-        value: PriceCalculator.formatBdt(data.totalDue),
-        icon: Icons.account_balance_rounded,
-        color: AppColors.warning,
       ),
       StatCard(
         label: 'Total Paid',
@@ -274,7 +252,7 @@ final class _DashboardBody extends StatelessWidget {
     ThemeData theme, {
     required int crossAxisCount,
   }) {
-    final cards = _statCards();
+    final cards = _statCards(context);
     const spacing = 16.0;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -490,10 +468,10 @@ final class _DashboardShimmer extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            height: 180,
+            height: 150,
             decoration: BoxDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(20),
             ),
           ),
           const SizedBox(height: 20),
@@ -501,7 +479,7 @@ final class _DashboardShimmer extends StatelessWidget {
             spacing: 16,
             runSpacing: 16,
             children: List.generate(
-              6,
+              5,
               (_) => Container(
                 height: 120,
                 decoration: BoxDecoration(

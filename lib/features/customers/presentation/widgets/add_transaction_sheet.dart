@@ -104,7 +104,9 @@ final class _AddTransactionSheetContentState
       id: _uuid.v4(),
       customerId: widget.customerId,
       amount: PriceCalculator.roundToTwo(amount),
-      status: TransactionStatus.completed,
+      status: _selectedType == TransactionType.due
+          ? TransactionStatus.pending
+          : TransactionStatus.completed,
       type: _selectedType,
       description: _descriptionController.text.trim(),
       createdAt: _selectedDate,
@@ -121,6 +123,7 @@ final class _AddTransactionSheetContentState
           const SnackBar(content: Text('Transaction added successfully')),
         );
         ref.invalidate(customersListProvider);
+        ref.invalidate(customerBalancesProvider);
         ref.invalidate(customerByIdProvider(widget.customerId));
         Navigator.of(context).pop();
       },

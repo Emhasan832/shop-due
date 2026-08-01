@@ -6,13 +6,16 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/domain/entities/customer.dart';
 import '../../../../core/domain/entities/due.dart';
 import '../../../../core/domain/entities/payment.dart';
+import '../../../../core/domain/entities/settings.dart';
 import '../../../../core/domain/entities/transaction.dart';
 import '../../../../core/errors/result.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/price_calculator.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/di/hive_providers.dart';
+import '../../../../shared/utils/due_share_utils.dart';
 import '../../../../shared/utils/transaction_helpers.dart';
+import '../../../../shared/utils/receipt_utils.dart';
 import '../../../due/presentation/providers/due_providers.dart';
 import '../providers/customers_providers.dart';
 import '../widgets/empty_state.dart';
@@ -32,10 +35,12 @@ String customerInitials(String name) {
 
 final _customerTransactionsProvider = FutureProvider.family<List<Transaction>, String>(
   (ref, customerId) async {
+    ref.watch(appDataChangesProvider);
     final repo = ref.watch(transactionRepositoryProvider);
     final result = await repo.getTransactions();
     final transactions = result.dataOrNull ?? [];
-    return transactions.where((t) => t.customerId == customerId).toList();
+    return transactions.where((t) => t.customerId == customerId).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   },
 );
 
@@ -54,6 +59,7 @@ final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScree
     ref.invalidate(customerBalanceProvider(widget.customerId));
     ref.invalidate(_customerTransactionsProvider(widget.customerId));
     ref.invalidate(customersListProvider);
+    ref.invalidate(customerBalancesProvider);
     await Future.wait([
       ref.read(customerByIdProvider(widget.customerId).future),
       ref.read(customerBalanceProvider(widget.customerId).future),
@@ -124,11 +130,27 @@ final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScree
                     final repo = ref.read(dueRepositoryProvider);
                     final result = await repo.saveDue(due);
                     result.fold(
-                      (_) {
+                      (_) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        await createDueTransaction(
+                          ref.read(transactionRepositoryProvider),
+                          customerId: widget.customerId,
+                          amount: amount,
+                          description: descText,
+                          createdAt: now,
+                        );
+                        if (!ctx.mounted) return;
                         Navigator.of(ctx).pop();
+                        if (!mounted) return;
                         _refresh();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Due added')),
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: const Text('Due added'),
+                            action: SnackBarAction(
+                              label: 'Share',
+                              onPressed: () => _shareDue(due),
+                            ),
+                          ),
                         );
                       },
                       (failure) {
@@ -210,10 +232,19 @@ final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScree
                     final repo = ref.read(paymentRepositoryProvider);
                     final result = await repo.savePayment(payment);
                     result.fold(
-                      (_) {
+                      (_) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        await createPaymentTransaction(
+                          ref.read(transactionRepositoryProvider),
+                          customerId: widget.customerId,
+                          amount: amount,
+                          createdAt: now,
+                        );
+                        if (!ctx.mounted) return;
                         Navigator.of(ctx).pop();
+                        if (!mounted) return;
                         _refresh();
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        messenger.showSnackBar(
                           const SnackBar(content: Text('Payment recorded')),
                         );
                       },
@@ -234,6 +265,25 @@ final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScree
         );
       },
     );
+  }
+
+  Future<void> _shareDue(Due due) async {
+    final customer = (await ref
+            .read(customerRepositoryProvider)
+            .getCustomer(widget.customerId))
+        .dataOrNull;
+    final settings = (await ref.read(settingsRepositoryProvider).getSettings())
+            .dataOrNull ??
+        Settings.defaultSettings;
+    if (!mounted) return;
+
+    final message = buildPaymentReminderMessage(
+      customerName: customer?.name ?? 'Customer',
+      dueAmount: due.remainingAmount,
+      dueDate: due.createdAt,
+      shopName: settings.shopName,
+    );
+    await showPaymentReminderSheet(context, message: message);
   }
 
   Future<void> _confirmDelete() async {
@@ -262,7 +312,13 @@ final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScree
 
     if (confirmed != true) return;
 
-    final result = await ref.read(customerRepositoryProvider).deleteCustomer(widget.customerId);
+    final result = await deleteCustomerWithData(
+      customerRepository: ref.read(customerRepositoryProvider),
+      transactionRepository: ref.read(transactionRepositoryProvider),
+      dueRepository: ref.read(dueRepositoryProvider),
+      paymentRepository: ref.read(paymentRepositoryProvider),
+      customerId: widget.customerId,
+    );
     result.fold(
       (_) {
         ref.invalidate(customersListProvider);
@@ -328,7 +384,7 @@ final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScree
           IconButton(
             icon: const Icon(Icons.edit_rounded, color: AppColors.onSurface),
             tooltip: 'Edit',
-            onPressed: () => context.go('/customers/${widget.customerId}/edit'),
+            onPressed: () => context.push('/customers/${widget.customerId}/edit'),
           ),
           IconButton(
             icon: const Icon(Icons.delete_rounded, color: AppColors.error),
@@ -345,7 +401,7 @@ final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScree
                 case 'share':
                   break;
                 case 'dues':
-                  context.go('/customers/${widget.customerId}/dues');
+                  context.push('/customers/${widget.customerId}/dues');
                   break;
               }
             },
@@ -386,6 +442,8 @@ final class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScree
             balanceAsync: balanceAsync,
             transactionsAsync: transactionsAsync,
             onRefresh: _refresh,
+            onAddDue: _showAddDueSheet,
+            onAddPayment: _showAddPaymentSheet,
           );
         },
         loading: () => const _DetailShimmer(),
@@ -406,15 +464,17 @@ final class _CustomerDetailBody extends StatelessWidget {
   final AsyncValue<CustomerBalance> balanceAsync;
   final AsyncValue<List<Transaction>> transactionsAsync;
   final Future<void> Function() onRefresh;
+  final VoidCallback onAddDue;
+  final VoidCallback onAddPayment;
 
   const _CustomerDetailBody({
     required this.customer,
     required this.balanceAsync,
     required this.transactionsAsync,
     required this.onRefresh,
-  });
-
-  @override
+    required this.onAddDue,
+    required this.onAddPayment,
+  });  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return RefreshIndicator(
@@ -457,7 +517,7 @@ final class _CustomerDetailBody extends StatelessWidget {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => context.findAncestorStateOfType<_CustomerDetailScreenState>()?._showAddDueSheet(),
+                  onPressed: onAddDue,
                   icon: const Icon(Icons.add_circle_rounded, size: 18),
                   label: const Text('Add Due', style: TextStyle(fontSize: 13)),
                   style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
@@ -466,7 +526,7 @@ final class _CustomerDetailBody extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => context.findAncestorStateOfType<_CustomerDetailScreenState>()?._showAddPaymentSheet(),
+                  onPressed: onAddPayment,
                   icon: const Icon(Icons.payments_rounded, size: 18),
                   label: const Text('Add Payment', style: TextStyle(fontSize: 13)),
                   style: FilledButton.styleFrom(
@@ -482,6 +542,11 @@ final class _CustomerDetailBody extends StatelessWidget {
             data: (balance) => _BalanceSummaryRow(balance: balance),
             loading: () => const _BalanceSummaryShimmer(),
             error: (_, _) => const SizedBox.shrink(),
+          ),
+          const SizedBox(height: 16),
+          _ReminderSection(
+            customerName: customer.name,
+            balance: balanceAsync.asData?.value.remaining ?? 0,
           ),
           const SizedBox(height: 20),
           Row(
@@ -619,13 +684,75 @@ final class _SummaryCard extends StatelessWidget {
   }
 }
 
-final class _TransactionTile extends StatelessWidget {
+final class _ReminderSection extends ConsumerWidget {
+  final String customerName;
+  final double balance;
+
+  const _ReminderSection({
+    required this.customerName,
+    required this.balance,
+  });
+
+  Future<void> _sendReminder(BuildContext context, WidgetRef ref) async {
+    final settings = (await ref.read(settingsRepositoryProvider).getSettings())
+            .dataOrNull ??
+        Settings.defaultSettings;
+    if (!context.mounted) return;
+
+    final message = buildReminderMessage(
+      customerName: customerName,
+      shopName: settings.shopName,
+      dueAmount: balance,
+    );
+    await sharePaymentReminder(message);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Card(
+      margin: EdgeInsets.zero,
+      color: AppColors.cardBackground,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            const Icon(Icons.alarm_rounded, color: AppColors.primary, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Reminder',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: () => _sendReminder(context, ref),
+              icon: const Icon(Icons.share_rounded, size: 16),
+              label: const Text('Send Reminder'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.onPrimary,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _TransactionTile extends ConsumerWidget {
   final Transaction transaction;
 
   const _TransactionTile({required this.transaction});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final typeIcon = transactionTypeIcon(transaction.type);
     final typeColor = transactionTypeColor(transaction.type);
     final statusColor = transactionStatusColor(transaction.status);
@@ -688,32 +815,50 @@ final class _TransactionTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  PriceCalculator.formatBdt(transaction.amount),
-                  style: const TextStyle(
-                    color: AppColors.onSurface,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    transaction.status.name,
-                    style: TextStyle(
-                      color: statusColor,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      PriceCalculator.formatBdt(transaction.amount),
+                      style: const TextStyle(
+                        color: AppColors.onSurface,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
                     ),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        transaction.status.name,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  onPressed: () =>
+                      shareTransactionReceipt(context, ref, transaction),
+                  icon: const Icon(
+                    Icons.receipt_rounded,
+                    color: AppColors.primary,
+                    size: 20,
                   ),
+                  tooltip: 'Receipt',
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: EdgeInsets.zero,
                 ),
               ],
             ),

@@ -6,9 +6,12 @@ import '../../../../core/errors/result.dart';
 import '../../../../data/di/hive_providers.dart';
 
 final transactionsProvider = FutureProvider<List<Transaction>>((ref) async {
+  ref.watch(appDataChangesProvider);
   final repo = ref.watch(transactionRepositoryProvider);
   final result = await repo.getTransactions();
-  return result.dataOrNull ?? [];
+  final transactions = result.dataOrNull ?? [];
+  transactions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  return transactions;
 });
 
 final class TransactionSearchQueryNotifier extends Notifier<String> {

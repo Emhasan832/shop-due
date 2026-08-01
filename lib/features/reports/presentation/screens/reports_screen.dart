@@ -108,7 +108,7 @@ final class _DailyReport extends StatelessWidget {
     final today = DateTime.now();
 
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.fromLTRB(0, 16, 0, 100),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
@@ -182,7 +182,7 @@ final class _MonthlyReport extends StatelessWidget {
     final now = DateTime.now();
 
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.fromLTRB(0, 16, 0, 100),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),

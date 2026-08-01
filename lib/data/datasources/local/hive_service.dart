@@ -6,6 +6,7 @@ import '../../../core/logger/app_logger.dart';
 import '../../models/adapters/customer_model_adapter.dart';
 import '../../models/adapters/due_model_adapter.dart';
 import '../../models/adapters/payment_model_adapter.dart';
+import '../../models/adapters/reminder_model_adapter.dart';
 import '../../models/adapters/settings_model_adapter.dart';
 import '../../models/adapters/transaction_model_adapter.dart';
 import 'hive_boxes.dart';
@@ -60,6 +61,7 @@ final class HiveService {
     try { Hive.registerAdapter(SettingsModelAdapter()); } catch (_) {}
     try { Hive.registerAdapter(DueModelAdapter()); } catch (_) {}
     try { Hive.registerAdapter(PaymentModelAdapter()); } catch (_) {}
+    try { Hive.registerAdapter(ReminderModelAdapter()); } catch (_) {}
     try { Hive.registerAdapter(TransactionStatusAdapter()); } catch (_) {}
     try { Hive.registerAdapter(TransactionTypeAdapter()); } catch (_) {}
   }

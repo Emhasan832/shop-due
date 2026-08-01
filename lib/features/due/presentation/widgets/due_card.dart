@@ -8,12 +8,14 @@ final class DueCard extends StatelessWidget {
   final Due due;
   final VoidCallback? onTap;
   final VoidCallback? onPay;
+  final VoidCallback? onShare;
 
   const DueCard({
     super.key,
     required this.due,
     this.onTap,
     this.onPay,
+    this.onShare,
   });
 
   Color _statusColor(DueStatus status) {
@@ -167,6 +169,15 @@ final class DueCard extends StatelessWidget {
           ),
         ),
         const Spacer(),
+        if (onShare != null)
+          IconButton(
+            onPressed: onShare,
+            icon: const Icon(Icons.share_rounded, size: 18),
+            tooltip: 'Share reminder',
+            color: theme.colorScheme.onSurfaceVariant,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: EdgeInsets.zero,
+          ),
         if (due.status != DueStatus.paid &&
             due.status != DueStatus.cancelled &&
             onPay != null)

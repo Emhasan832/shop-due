@@ -6,6 +6,7 @@ import '../../../../core/domain/entities/due.dart';
 import '../../../../core/errors/result.dart';
 import '../../../../core/utils/price_calculator.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../customers/presentation/providers/customers_providers.dart';
 import '../../../../data/di/hive_providers.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../providers/due_providers.dart';
@@ -59,6 +60,7 @@ final class _PaymentFormScreenState extends ConsumerState<PaymentFormScreen> {
           if (_due != null) {
             ref.invalidate(customerDuesProvider(_due!.customerId));
             ref.invalidate(customerBalanceProvider(_due!.customerId));
+            ref.invalidate(customerBalancesProvider);
           }
           ref.invalidate(duePaymentsProvider(widget.dueId));
           WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -68,8 +68,13 @@ final class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
     );
     if (confirmed != true) return;
 
-    final repo = ref.read(customerRepositoryProvider);
-    final result = await repo.deleteCustomer(customer.id);
+    final result = await deleteCustomerWithData(
+      customerRepository: ref.read(customerRepositoryProvider),
+      transactionRepository: ref.read(transactionRepositoryProvider),
+      dueRepository: ref.read(dueRepositoryProvider),
+      paymentRepository: ref.read(paymentRepositoryProvider),
+      customerId: customer.id,
+    );
     result.fold(
       (_) {
         ref.invalidate(customersListProvider);
@@ -92,6 +97,8 @@ final class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
   @override
   Widget build(BuildContext context) {
     final customersAsync = ref.watch(customersListProvider);
+    final balancesAsync = ref.watch(customerBalancesProvider);
+    final balances = balancesAsync.value ?? const <String, double>{};
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
@@ -146,7 +153,12 @@ final class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () => ref.refresh(customersListProvider.future),
+              onRefresh: () async {
+                await Future.wait([
+                  ref.refresh(customersListProvider.future),
+                  ref.refresh(customerBalancesProvider.future),
+                ]);
+              },
               child: customersAsync.when(
                 data: (customers) {
                   final processed = _process(customers);
@@ -164,7 +176,7 @@ final class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                   }
 
                   return ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
                     itemCount: processed.length,
                     itemBuilder: (context, index) {
                       final customer = processed[index];
@@ -172,10 +184,11 @@ final class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                         padding: const EdgeInsets.only(bottom: 8),
                         child: CustomerCard(
                           customer: customer,
+                          balance: balances[customer.id],
                           onTap: () =>
-                              context.go('/customers/${customer.id}'),
+                              context.push('/customers/${customer.id}'),
                           onEdit: () =>
-                              context.go('/customers/${customer.id}/edit'),
+                              context.push('/customers/${customer.id}/edit'),
                           onDelete: () => _confirmDelete(customer),
                         ),
                       );

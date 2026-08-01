@@ -7,6 +7,7 @@ import '../../../../data/di/hive_providers.dart';
 import '../../domain/report_data.dart';
 
 final reportDataProvider = FutureProvider<ReportData>((ref) async {
+  ref.watch(appDataChangesProvider);
   final transactionRepo = ref.watch(transactionRepositoryProvider);
   final dueRepo = ref.watch(dueRepositoryProvider);
 

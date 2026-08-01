@@ -8,13 +8,15 @@ final class MainShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCustomerList =
+        GoRouterState.of(context).uri.path == '/customers';
     return Scaffold(
-      extendBody: true,
       body: navigationShell,
       bottomNavigationBar: _buildBottomNav(context),
-      floatingActionButton: navigationShell.currentIndex == 0
-          ? _buildFAB(context)
-          : null,
+      floatingActionButton:
+          navigationShell.currentIndex == 1 && isCustomerList
+              ? _buildFAB(context)
+              : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
     );
   }
@@ -80,7 +82,7 @@ final class MainShell extends StatelessWidget {
       width: 56,
       height: 56,
       child: FloatingActionButton(
-        onPressed: () => context.go('/customers/add'),
+        onPressed: () => context.push('/customers/add'),
         backgroundColor: theme.colorScheme.primary,
         foregroundColor: theme.colorScheme.onPrimary,
         elevation: 4,

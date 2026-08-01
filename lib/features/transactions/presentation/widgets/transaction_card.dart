@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/domain/entities/transaction.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../shared/utils/receipt_utils.dart';
 import '../../../../shared/widgets/status_badge.dart';
+import '../../../customers/presentation/providers/customers_providers.dart';
 
 Color transactionTypeColor(TransactionType type) => switch (type) {
   TransactionType.sale => const Color(0xFF2563EB),
@@ -25,7 +28,7 @@ String transactionTypeLabel(TransactionType type) => switch (type) {
   TransactionType.expense => 'Expense',
 };
 
-final class TransactionCard extends StatelessWidget {
+final class TransactionCard extends ConsumerWidget {
   final Transaction transaction;
   final VoidCallback? onTap;
 
@@ -36,9 +39,17 @@ final class TransactionCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final typeColor = transactionTypeColor(transaction.type);
+    final customers = ref.watch(customersListProvider).value ?? const [];
+    String? customerName;
+    for (final c in customers) {
+      if (c.id == transaction.customerId) {
+        customerName = c.name;
+        break;
+      }
+    }
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
@@ -79,6 +90,30 @@ final class TransactionCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (customerName != null) ...[
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.person_outline_rounded,
+                            size: 12,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              customerName,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     Row(
                       children: [
@@ -108,10 +143,17 @@ final class TransactionCard extends StatelessWidget {
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          DateFormatter.relative(transaction.createdAt),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                        Flexible(
+                          child: Text(
+                            DateFormatter.format(
+                              transaction.createdAt,
+                              pattern: 'dd MMM yyyy, hh:mm a',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -132,6 +174,19 @@ final class TransactionCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   StatusBadge(status: transaction.status),
                 ],
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                onPressed: () =>
+                    shareTransactionReceipt(context, ref, transaction),
+                icon: Icon(
+                  Icons.receipt_rounded,
+                  color: theme.colorScheme.primary,
+                  size: 20,
+                ),
+                tooltip: 'Receipt',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
               ),
             ],
           ),

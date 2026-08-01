@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/domain/entities/customer.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/price_calculator.dart';
 
 String _customerInitials(String name) {
   final parts = name.trim().split(RegExp(r'\s+'));
@@ -15,8 +15,9 @@ String _customerInitials(String name) {
   return '?';
 }
 
-final class CustomerCard extends ConsumerWidget {
+final class CustomerCard extends StatelessWidget {
   final Customer customer;
+  final double? balance;
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
@@ -24,14 +25,18 @@ final class CustomerCard extends ConsumerWidget {
   const CustomerCard({
     super.key,
     required this.customer,
+    this.balance,
     this.onTap,
     this.onEdit,
     this.onDelete,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final initials = _customerInitials(customer.name);
+    final hasBalance = balance != null && balance != 0;
+    final isDue = hasBalance && balance! > 0;
+    final balanceColor = isDue ? AppColors.warning : AppColors.success;
 
     return Card(
       margin: EdgeInsets.zero,
@@ -86,6 +91,40 @@ final class CustomerCard extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (hasBalance) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: balanceColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isDue
+                            ? Icons.account_balance_wallet_rounded
+                            : Icons.currency_exchange_rounded,
+                        size: 12,
+                        color: balanceColor,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${isDue ? 'Due' : 'Advance'} ${PriceCalculator.formatBdt(balance!.abs())}',
+                        style: TextStyle(
+                          color: balanceColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(width: 4),
               PopupMenuButton<String>(
                 icon: const Icon(Icons.more_vert_rounded, size: 20, color: AppColors.onSurfaceVariant),

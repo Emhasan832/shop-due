@@ -3,6 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/domain/entities/due.dart';
+import '../../../../core/domain/entities/settings.dart';
+import '../../../../core/errors/result.dart';
+import '../../../customers/presentation/providers/customers_providers.dart';
+import '../../../../data/di/hive_providers.dart';
+import '../../../../shared/utils/due_share_utils.dart';
 import '../providers/due_providers.dart';
 import '../widgets/balance_card.dart';
 import '../widgets/due_card.dart';
@@ -18,13 +23,32 @@ final class CustomerDueScreen extends ConsumerWidget {
     final duesAsync = ref.watch(customerDuesProvider(customerId));
     final balanceAsync = ref.watch(customerBalanceProvider(customerId));
 
+    Future<void> shareDue(Due due) async {
+      final customer = (await ref
+              .read(customerRepositoryProvider)
+              .getCustomer(customerId))
+          .dataOrNull;
+      final settings =
+          (await ref.read(settingsRepositoryProvider).getSettings()).dataOrNull ??
+              Settings.defaultSettings;
+      if (!context.mounted) return;
+
+      final message = buildPaymentReminderMessage(
+        customerName: customer?.name ?? 'Customer',
+        dueAmount: due.remainingAmount,
+        dueDate: due.createdAt,
+        shopName: settings.shopName,
+      );
+      await showPaymentReminderSheet(context, message: message);
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dues'),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_rounded),
-            onPressed: () => context.go('/customers/$customerId/dues/add'),
+            onPressed: () => context.push('/customers/$customerId/dues/add'),
           ),
         ],
       ),
@@ -32,6 +56,7 @@ final class CustomerDueScreen extends ConsumerWidget {
         onRefresh: () async {
           ref.invalidate(customerDuesProvider(customerId));
           ref.invalidate(customerBalanceProvider(customerId));
+          ref.invalidate(customerBalancesProvider);
         },
         child: duesAsync.when(
           data: (dues) => _buildDuesList(
@@ -41,6 +66,7 @@ final class CustomerDueScreen extends ConsumerWidget {
             balanceAsync,
             customerId,
             (id) => _showDueDetail(context, ref, id),
+            shareDue,
           ),
           loading: () => const _DuesShimmer(),
           error: (error, _) => Center(child: Text(error.toString())),
@@ -136,6 +162,7 @@ Widget _buildDuesList(
   AsyncValue<CustomerBalance> balanceAsync,
   String customerId,
   void Function(String) onShowDueDetail,
+  void Function(Due) onShareDue,
 ) {
   final activeDues =
       dues.where((d) => d.status != DueStatus.paid).toList();
@@ -168,7 +195,8 @@ Widget _buildDuesList(
             child: DueCard(
               due: due,
               onTap: () => onShowDueDetail(due.id),
-              onPay: () => context.go('/dues/${due.id}/pay'),
+              onPay: () => context.push('/dues/${due.id}/pay'),
+              onShare: () => onShareDue(due),
             ),
           ),
         ),
@@ -192,6 +220,7 @@ Widget _buildDuesList(
             child: DueCard(
               due: due,
               onTap: () => onShowDueDetail(due.id),
+              onShare: () => onShareDue(due),
             ),
           ),
         ),
@@ -218,7 +247,7 @@ Widget _buildDuesList(
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: () =>
-                      context.go('/customers/$customerId/dues/add'),
+                      context.push('/customers/$customerId/dues/add'),
                   icon: const Icon(Icons.add_rounded),
                   label: const Text('Add Due'),
                 ),
